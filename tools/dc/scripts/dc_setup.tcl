@@ -26,6 +26,7 @@ switch -exact $PDK_MACRO {
 
 
 set_app_var compile_seqmap_propagate_high_effort false
+set_app_var enable_recovery_removal_arcs true
 
 # output dir
 set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]

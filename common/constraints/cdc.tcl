@@ -21,18 +21,22 @@ namespace eval cdc {
         set_register_merging $ff false
         set_scan_element false $ff
     }
+    # cell names matching pattern, in bit order
+    proc _names {pattern} {
+        set l {}
+        foreach_in_collection c [get_cells $pattern] { lappend l [get_object_name $c] }
+        return [lsort -dictionary $l]
+    }
     proc _constrain_gray {src_regs ff1_regs ff2_regs src_period dst_period frac} {
-        set from [get_cells $src_regs]
-        set s1 [get_cells $ff1_regs]
-        set s2 [get_cells $ff2_regs]
-
-        # crossing: bit skew below one fastest period
         set bound [expr {$frac * min($src_period, $dst_period)}]
-        set_max_delay -ignore_clock_latency $bound -from $from -to $s1
-        set_false_path -hold -from $from -to $s1
-
-        # keep the sync FFs close
-        set_max_delay [expr {0.2 * $dst_period}] -from $s1 -to $s2
+        # synchronizer bits are wired one to one: constrain each bit pair, not every combination
+        foreach src [_names $src_regs] s1 [_names $ff1_regs] s2 [_names $ff2_regs] {
+            # crossing: bit skew below one fastest period
+            set_max_delay -ignore_clock_latency $bound -from $src -to $s1
+            set_false_path -hold -from $src -to $s1
+            # keep the sync FFs close
+            set_max_delay [expr {0.2 * $dst_period}] -from $s1 -to $s2
+        }
     }
     proc _impl_gray {gray_regs ff1_regs ff2_regs} {
         set ff [get_cells [list $ff1_regs $ff2_regs]]

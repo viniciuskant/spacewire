@@ -57,7 +57,7 @@ namespace eval ds_rx_fe {
 
         create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}${XOR_INST}/${XOR_OUT}]
 
-        # pad -> XOR input, per corner (measure: report_timing -from {d s} -to ${FE}u_xor/*)
+        # pad -> XOR output, per corner (measure: report_timing -from {d s} -to ${FE}u_xor/*)
         set_clock_latency -source -early 0.30 [get_clocks $clk]
         set_clock_latency -source -late  0.45 [get_clocks $clk]
 
@@ -71,8 +71,10 @@ namespace eval ds_rx_fe {
         }
 
         # ---------- D is launched by the bit event, on both edges ----------
-        set_input_delay 0 -clock $clk                        [get_ports $dport]
-        set_input_delay 0 -clock $clk -clock_fall -add_delay [get_ports $dport]
+        set_input_delay 0 -clock $clk -source_latency_included -network_latency_included [get_ports $dport]
+        set_input_delay 0 -clock $clk -clock_fall -add_delay -source_latency_included -network_latency_included [get_ports $dport]
+
+        set_propagated_clock [get_clocks $clk]
 
         # ---------- condition 1: same-edge (zero-cycle) capture ----------
         set_multicycle_path 0 -setup -rise_from [get_clocks $clk] -to [get_cells ${pfx}${D_POS}]
