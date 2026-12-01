@@ -37,29 +37,26 @@ module rx(
 // functional RX reset. Driven straight from a flop so it can't
 // glitch: it feeds async resets in the recovered clock domain.
 // Asserts with `i_sys_rstn`, releases one cycle after `i_rx_enable`.
-(* dont_touch *) logic rx_rstn;
+logic rx_rstn;
 always_ff @(posedge i_sys_clk or negedge i_sys_rstn) begin
     if (!i_sys_rstn) rx_rstn <= 0;
     else rx_rstn <= i_rx_enable;
 end
 
 // ---- clock recovery and data capture ----
-wire rx_clk, rx_clk_n;
-rx_clk_rec u_clk_rec (
-    .i_D(i_D),
-    .i_S(i_S),
-    .o_rx_clk(rx_clk),
-    .o_rx_clk_n(rx_clk_n)
-);
+
+wire rx_clk;
 wire [1:0] dpair;
 wire dpair_valid;
-rx_ds_capture u_cap (
-    .i_rx_clk(rx_clk),
-    .i_rx_rstn(rx_rstn),
+rx_ds_fe u_fe (
     .i_D(i_D),
+    .i_S(i_S),
+    .i_rx_rstn(rx_rstn),
+    .o_rx_clk(rx_clk),
     .o_pair(dpair),
     .o_pair_valid(dpair_valid)
 );
+
 
 // ---- RX decoder ----
 wire cdc_rx_got_null, cdc_rx_got_nchar, cdc_rx_got_timecode;
@@ -69,7 +66,7 @@ wire cdc_rx_nchar_full, cdc_rx_nchar_wr;
 wire [8:0] cdc_rx_nchar_data;
 wire cdc_rx_timecode_full, cdc_rx_timecode_wr;
 wire [7:0] cdc_rx_timecode_data;
-rx_decoder dec (
+rx_decoder u_dec (
     .i_rx_clk(rx_clk), // recovered clock
     .i_rx_rstn(rx_rstn), // functional reset
     .i_dpair(dpair), // D pair from ds_capture
@@ -111,10 +108,9 @@ wire [8:0] cdc_sys_nchar_data;
 wire cdc_sys_timecode_read;
 wire cdc_sys_timecode_valid;
 wire [7:0] cdc_sys_timecode_data;
-cdc_sys_rx cdc0 (
+cdc_sys_rx u_cdc (
     // ----- RX domain ----- 
     .i_rx_clk(rx_clk), // recovered rising edge
-    .i_rx_clk_n(rx_clk_n), // recovered falling edge
     // RX hard reset (global reset). Used to reset
     // CDC primitives.
     .i_rx_hard_rstn(i_sys_rstn), 

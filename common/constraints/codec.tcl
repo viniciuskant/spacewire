@@ -1,74 +1,97 @@
-set T_SYS_CLK 20    ;# 50 MHz
-set T_TX_CLK 5    ;# 200 MHz
-set T_RX_CLK 10   ;# 100 MHz
+set _here [file dirname [file normalize [info script]]]
+source [file join $_here ds_rx_fe.tcl]
+source [file join $_here cdc.tcl]
 
-set SYS_CLK_PORT i_sys_clk
-set TX_CLK_PORT i_tx_clk 
-set RX_CLK_PIN u_rx/u_clk_rec/o_rx_clk
-set RX_CLK_N_PIN u_rx/u_clk_rec/o_rx_clk_n
+namespace eval spw_codec {
 
-set RX_CLKS {clk_rx clk_rx_n}
-set FSM_RX_EN u_fsm/o_rx_enable_reg
+    # build normalized module paths
+    proc paths {codec} {
+        set codec [string trimright $codec /] ;# normalizes module path
+        set pfx [expr {$codec eq "" ? "" : "$codec/"}] ;# handles standalone mode
+        return [list $codec $pfx]
+    }
 
-set_ungroup [get_cells u_rx/u_clk_rec] false
+    proc impl {codec} {
+        lassign [paths $codec] codec pfx
+        # Keep the CDC primitives as separate hierarchy (the constraints and CDC
+        # reviews find them by name) and never merge their flops.
+        set CDC_DESIGNS [get_designs -quiet {sync_2ff* async_fifo* sync_gray*}]
+        set_ungroup $CDC_DESIGNS false
+        set_register_merging $CDC_DESIGNS false
 
-create_clock -name clk_sys -period $T_SYS_CLK [get_ports $SYS_CLK_PORT]
-create_clock -name clk_tx -period $T_TX_CLK [get_ports $TX_CLK_PORT]
+        ds_rx_fe::impl ${pfx}u_rx/u_fe
 
-# create_clock -name clk_rx -period $T_RX_CLK [get_pins $RX_CLK_PIN]
-# create_generated_clock -name clk_rx_n -source [get_pins $RX_CLK_PIN] -divide_by 1 -invert [get_pins $RX_CLK_N_PIN]
+        set rx_cdc ${pfx}u_rx/u_cdc
+        cdc::each gray_impl $rx_cdc/u_gray*
+        cdc::each sync_2ff_impl $rx_cdc/u_2ff*
+        cdc::each afifo_impl $rx_cdc/u_afifo*
 
-# TODO revisar: tentativa de ajustar as constraints para que a STA entenda o caminho do clock reconstituído
-create_clock -name clk_rx -period $T_RX_CLK [get_pins $RX_CLK_PIN]
-create_generated_clock -name clk_rx_n -source [get_pins $RX_CLK_PIN] -divide_by 1 -invert [get_pins $RX_CLK_N_PIN]
+        set tx_cdc ${pfx}u_tx/u_cdc
+        cdc::each sync_2ff_impl $tx_cdc/u_2ff*
+        cdc::each afifo_impl $tx_cdc/u_afifo*
+    }
 
-# TODO: Substituir este atraso estimado pelo atraso real de propagação
-# da célula XOR mapeada no PDK (EO2JIX0), considerando PVT, slew e carga.
-# Atualmente, a instância sintetizada ainda pode estar mapeada como GTECH_XOR2.
-#
-# Comandos úteis para:
-# get_cells -hierarchical *xor*
-# report_cell [get_cells u_rx/u_clk_rec/xor0]
-# grep -R -n -B 10 -A 5 'xor (' ixc013g2ng_stdcell/oa/ixc013g2ng_stdcell/
-# grep -R -l 'xor (Q, A, B);' ixc013g2ng_stdcell/oa/ixc013g2ng_stdcell/*/functional/verilog.v
-# célula: EO2JIX0
-# grep -n -A 200 'cell (EO2JIX0)' ixc013g2ng_stdcell/lib/ixc013g2ng_stdcell_slow_1p08V_125C.lib
-# index_1 -> Slew da entrada
-# index_2 -> Capacitância da saída
+    proc constraints {codec sys_clk tx_clk din_port sin_port dout_port sout_port} {
+        global T_SYS_CLK
+        global T_TX_CLK
+        global T_RX_CLK
 
-set RX_XOR_DELAY 0.15
+        lassign [paths $codec] codec pfx
 
-set_clock_latency -late  $RX_XOR_DELAY [get_clocks clk_rx]
-set_clock_latency -early $RX_XOR_DELAY [get_clocks clk_rx]
-
+        set rx_clk [ds_rx_fe::constraints ${pfx}u_rx/u_fe $din_port $sin_port]
+        set_clock_groups -asynchronous -group [get_clocks $tx_clk] -group [get_clocks $rx_clk]
 
 
-set_clock_uncertainty -setup 0.20 [all_clocks]
-set_clock_uncertainty -hold  0.05 [all_clocks]
-set_clock_transition  0.10        [all_clocks]
+        # CDC: RX -> System
+        set rx_cdc ${pfx}u_rx/u_cdc
+        cdc::each gray $rx_cdc/u_gray* $T_RX_CLK $T_SYS_CLK
+        cdc::each sync_2ff $rx_cdc/u_2ff* $T_RX_CLK $T_SYS_CLK
+        cdc::each afifo $rx_cdc/u_afifo* $T_RX_CLK $T_SYS_CLK $sys_clk
 
-set_clock_groups -asynchronous -group [get_clocks clk_tx] -group [get_clocks {clk_rx clk_rx_n}]
+        # CDC: System -> TX
+        set tx_cdc ${pfx}u_tx/u_cdc
+        cdc::each sync_2ff $tx_cdc/u_2ff* $T_SYS_CLK $T_TX_CLK
+        cdc::each afifo $tx_cdc/u_afifo* $T_SYS_CLK $T_TX_CLK $tx_clk
 
-# ========= CDC =============
 
-# Keep the CDC primitives as separate hierarchy (the constraints and CDC
-# reviews find them by name) and never merge their flops.
-set CDC_DESIGNS [get_designs -quiet {sync_2ff* async_fifo* sync_gray_counter*}]
-set_ungroup         $CDC_DESIGNS false
-set_register_merging $CDC_DESIGNS false
- 
-# Hand-instantiated clock cells: the RX clock recovery (XOR, test mux,
-# inverter) and the TX clock-gating cell must not be resized or restructured.
-set_dont_touch [get_cells -quiet -hier -filter "ref_name =~ *rx_clk_rec*"]
-set_dont_touch [get_cells -quiet u_tx/u_clk_gate/u_icg]      ;# EDIT: ICG instance path
+        # if the codec is the top level
+        if {$codec eq ""} {
+            # portas que n vem do clock do sistema
+            set NOT_SYS_IN [get_ports {i_sys_clk i_tx_clk i_tx_rstn i_D i_S i_run_div*}]
+            set SYS_IN  [remove_from_collection [all_inputs]  $NOT_SYS_IN]
+            set SYS_OUT [remove_from_collection [all_outputs] [get_ports [list $dout_port $sout_port]]]
 
-# constrain 
-set T_SYS_TX [expr {min($T_SYS_CLK, $T_TX_CLK)}]
-set T_SYS_RX [expr {min($T_SYS_CLK, $T_RX_CLK)}]
+            # Host-side ports: assume 30 % of the cycle is used outside the codec
+            set_input_delay  [expr {0.3 * $T_SYS_CLK}] -clock $sys_clk $SYS_IN
+            set_output_delay [expr {0.3 * $T_SYS_CLK}] -clock $sys_clk $SYS_OUT
 
-proc cdc_pair {from to limit} {
-    set_max_delay   $limit -from [get_clocks $from] -to [get_clocks $to]
-    set_false_path  -hold  -from [get_clocks $from] -to [get_clocks $to]
+            # Synchronized TX reset arrives from a flop on clk_tx (reset_sync at the top)
+            set_input_delay  [expr {0.3 * $T_TX_CLK}]  -clock $tx_clk  [get_ports i_tx_rstn]
+
+            # Line outputs: straight from the D/S flops to the pads
+            set_output_delay 1.0 -clock $tx_clk [get_ports [list $dout_port $sout_port]]
+
+            set_driving_cell -lib_cell BUFJIX1 [get_ports [list $din_port $sin_port]]
+            set_load 0.01 [all_outputs]
+
+            # run_div only changes when the link is down, so we don't synchronize it.
+            set_false_path -from [get_ports i_run_div*]
+
+            # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
+            set_false_path -from [get_ports i_sys_rstn] -to [get_clocks $rx_clk]
+            set_false_path -from [get_cells u_rx/rx_rstn_reg*] -to [get_clocks $rx_clk]
+
+        } else {
+
+            # run_div only changes when the link is down, so we don't synchronize it.
+            set_false_path -through [get_pins ${pfx}i_run_div*]
+
+            # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
+            set_false_path -through [get_pins ${pfx}i_sys_rstn] -to [get_clocks $rx_clk]
+            set_false_path -from [get_cells ${pfx}u_rx/rx_rstn_reg*] -to [get_clocks $rx_clk]
+
+        }
+    }
 }
  
 cdc_pair clk_sys  clk_tx   $T_SYS_TX

@@ -27,6 +27,7 @@ set_clock_gating_style -sequential_cell latch \
 #compile_ultra -no_autoungroup -scan
 compile_ultra -no_autoungroup -gate_clock 
 
+
 # DFT I
 #create_test_protocol -infer_clock -infer_asynch
 #dft_drc
@@ -42,7 +43,6 @@ check_design                      > $REPORTS_DIR/2_post_compile_check_design.rpt
 
 # Opt
 #compile_ultra -scan -incremental
-compile_ultra -incremental
 
 # DFT II
 #dft_drc                                        > $REPORTS_DIR/DFT_drc.rpt
@@ -50,16 +50,17 @@ compile_ultra -incremental
 #report_constraints -all_violators              > $REPORTS_DIR/DFT_report_constraints.rpt
 
 # Reports pós incremental
-report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance > $REPORTS_DIR/3_inc_compile_timing.rpt
-report_qor                        > $REPORTS_DIR/3_inc_compile_qor.rpt
-report_constraints -all_violators > $REPORTS_DIR/3_inc_compile_constraints.rpt
-report_power       -verbose       > $REPORTS_DIR/3_inc_compile_power.rpt
-check_design                      > $REPORTS_DIR/3_inc_compile_check_design.rpt
+report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance > $REPORTS_DIR/timing.rpt
+report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance
+report_qor                        > $REPORTS_DIR/qor.rpt
+report_constraints -all_violators > $REPORTS_DIR/constraints.rpt
+report_power       -verbose       > $REPORTS_DIR/power.rpt
+check_design                      > $REPORTS_DIR/check_design.rpt
 
 # Datapath analysis
-analyze_datapath_extraction       > $REPORTS_DIR/3_inc_compile_datapath_extraction.rpt
+analyze_datapath_extraction       > $REPORTS_DIR/datapath_extraction.rpt
 
-report_port                       > $REPORTS_DIR/3_report_port.rpt
+report_port                       > $REPORTS_DIR/port.rpt
 
 ######################################################
 ## Outputs

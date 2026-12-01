@@ -17,15 +17,13 @@ set DESIGN codec
 set SCRIPTS_DIR "${DC_DIR}/scripts_codec"
 
 source "${SCRIPTS_DIR}/dc_setup.tcl"
-
-# Executa os scripts
 set_svf "${OUTPUTS_DIR}/svf/${DESIGN}_netlist.svf"
-source "${SCRIPTS_DIR}/read.tcl"
-
+# Executa os scripts
+source "${DC_DIR}/scripts/read.tcl"
+source "${CONSTRAINTS_DIR}/clocks.tcl"
 source "${CONSTRAINTS_DIR}/codec.tcl"
-
-source "${SCRIPTS_DIR}/compile.tcl"
-
+spw_codec::constraints "" clk_sys clk_tx i_D i_S o_D o_S
+spw_codec::impl ""
+source "${DC_DIR}/scripts/compile.tcl"
 set_svf -off
-
 # exit
