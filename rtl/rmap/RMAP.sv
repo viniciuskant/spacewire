@@ -1008,6 +1008,7 @@ module RMAP (
                 end
 
                 TX_COMMAND_RMW_STATE: begin
+                    if (tx_cnt_data_byte == 2'b00) tx_reg_rmw_data <= reg_bank_r_data;  // leitura síncrona: dado válido aqui
                     if (tx_cnt_data_byte == 2'b11) begin
                         tx_cnt_data_byte <= '0;
                         tx_cnt_data <= tx_cnt_data + 1;

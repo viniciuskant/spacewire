@@ -164,6 +164,7 @@ module tb_spw_switch;
     int         cp_h [0:N4];
     int         cp_t [0:N4];
     int         n_wr [0:N4];                // palavras gravadas em cada async_fifo
+    int         wr_src [0:N4][0:DEPTH-1];   // entrada dona (gnt) de cada palavra gravada na saída j
 
     // N = 8: estímulo só da porta 1, leitura de todas as saídas
     logic [8:0] rx8m [0:63];
@@ -254,19 +255,25 @@ module tb_spw_switch;
     // Scoreboard: confere os pacotes que saíram em cada saída
     logic [8:0] pkt [0:63];
     task sb_check(input string name);
-        int  n_pkt, n_bad, len, left;
+        int  n_pkt, n_bad, len, left, n_diag, src0;
         logic match, found;
-        string msg;
-        n_pkt = 0; n_bad = 0; msg = "";
+        string msg, dmsg;
+        n_pkt = 0; n_bad = 0; msg = ""; n_diag = 0;
         for (int j = 0; j <= N4; j++) begin
             len = 0;
+            src0 = 0;
             while (cp_h[j] != cp_t[j]) begin
+                if (len == 0) src0 = wr_src[j][cp_h[j]];   // entrada que gravou o início do pacote
                 if (len < 64) pkt[len] = capm[j][cp_h[j]];
                 len++;
                 cp_h[j]++;
                 if (pkt[(len - 1) % 64][8]) begin            // fim de pacote
                     found = 1'b0;
-                    for (int i = 0; i <= N4 && !found; i++) begin
+                    // começa pela fila da entrada dona: pacotes iguais (ex.: só EOP) de entradas
+                    // diferentes não podem consumir a fila errada
+                    for (int n = 0; n <= N4 && !found; n++) begin
+                        logic [PW4-1:0] i;
+                        i = PW4'((src0 + n) % (N4 + 1));
                         if (ex_t[i][j] - ex_h[i][j] >= len) begin
                             match = 1'b1;
                             for (int k = 0; k < len; k++)
@@ -281,6 +288,23 @@ module tb_spw_switch;
                     else begin
                         n_bad++;
                         if (n_bad <= 3) msg = {msg, $sformatf("saída %0d: pacote de %0d palavras sem par (início %03h); ", j, len, pkt[0])};
+                        // diagnóstico: os 2 primeiros pacotes sem par desta chamada
+                        n_diag++;
+                        if (n_diag <= 2) begin
+                            dmsg = "";
+                            for (int k = 0; k < len && k < 64; k++) dmsg = {dmsg, $sformatf(" %03h", pkt[k])};
+                            $display("[DIAG] %s: saída %0d, t=%0t, recebido len=%0d:%s", name, j, $time, len, dmsg);
+                            for (int i = 0; i <= N4; i++) begin
+                                if (ex_t[i][j] > ex_h[i][j]) begin
+                                    dmsg = "";
+                                    for (int k = 0; k < 24 && ex_h[i][j] + k < ex_t[i][j]; k++) begin
+                                        dmsg = {dmsg, $sformatf(" %03h", expm[i][j][ex_h[i][j] + k])};
+                                        if (expm[i][j][ex_h[i][j] + k][8]) dmsg = {dmsg, " |"};
+                                    end
+                                    $display("[DIAG]   esperado %0d->%0d (%0d palavras):%s", i, j, ex_t[i][j] - ex_h[i][j], dmsg);
+                                end
+                            end
+                        end
                     end
                     len = 0;
                 end
@@ -356,7 +380,11 @@ module tb_spw_switch;
                     $display("[FAIL] monitor: escrita na saída %0d cheia t=%0t", j, $time); mon_err++;
                 end
                 if (wr4[j]) nwr++;
-                if (wr4[j] && !full4[j]) n_wr[j]++;
+                if (wr4[j] && !full4[j]) begin
+                    for (int i = 0; i <= N4; i++)
+                        if (m_gnt[j][i] && n_wr[j] < DEPTH) wr_src[j][n_wr[j]] = i;
+                    n_wr[j]++;
+                end
             end
             for (int i = 0; i <= N4; i++) begin
                 if (rd4[i] && in_empty4[i]) begin
