@@ -41,3 +41,4 @@ router/sw_tc_unit.sv
 router/spw_switch.sv
 
 top/spw_router.sv
+top/spw_top.sv

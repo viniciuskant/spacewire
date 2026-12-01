@@ -35,6 +35,8 @@ if {[llength $v_files] > 0} {
     puts "ERROR: No .sv files found in $RTL_DIR"
 }
 
+# 1) Só o pacote, sem SV
+
 # Elaborate top module
 elaborate $DESIGN
 

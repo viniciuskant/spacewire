@@ -13,7 +13,6 @@ set FM_DIR $::env(FM_DIR)
 set VCS_DIR $::env(VCS_DIR)
 
 set PDK_MACRO $::env(PDK_MACRO)
-set DESIGN $::env(DESIGN)
 
 set SCRIPTS_DIR "${FM_DIR}/scripts_codec"
 

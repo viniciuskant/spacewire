@@ -2,7 +2,7 @@
 set FM_DIR $FM_DIR
 set PDK_MACRO $PDK_MACRO
 
-set DESIGN $DESIGN
+set DESIGN codec
 
 # Seleciona o setup correspondente ou aborta com erro
 switch -exact $PDK_MACRO {
