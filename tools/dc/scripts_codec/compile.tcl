@@ -24,7 +24,7 @@ set_clock_gating_style -sequential_cell latch \
     -minimum_bitwidth 4
     # -positive_edge_logic {integrated}
 
-#compile_ultra -no_autoungroup -scan
+
 compile_ultra -no_autoungroup -gate_clock 
 
 

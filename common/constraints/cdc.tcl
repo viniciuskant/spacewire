@@ -2,6 +2,7 @@ namespace eval cdc {
     # only for 2ff synchronizer
     variable FF1 sync_ff1_reg
     variable FF2 sync_ff2_reg
+    variable constrained
 
     proc sync_2ff {inst src_period dst_period} {
         variable FF1; variable FF2;
@@ -73,15 +74,18 @@ namespace eval cdc {
         set_ungroup [get_cells $inst] false
     }
 
-    # apply proc `kind` to every instance matching `pattern`
-    proc each {kind pattern args} {
-        set cells [get_cells -quiet $pattern]
+    # apply proc `kind` to every instance of design `ref` directly inside `scope`
+    proc each {kind ref scope args} {
+        variable constrained
+        set cells [get_cells -quiet -filter "ref_name =~ ${ref}*" $scope/*]
         if {[sizeof_collection $cells] == 0} {
-            puts "WARNING: cdc::$kind matched nothing for '$pattern'"
+            puts "WARNING: cdc::$kind no $ref in $scope"
             return
         }
         foreach_in_collection c $cells {
-            $kind [get_object_name $c] {*}$args
+            set name [get_object_name $c]
+            lappend constrained($kind) $name
+            $kind $name {*}$args
         }
     }
     proc rstsync {inst dst_period} {
@@ -98,6 +102,20 @@ namespace eval cdc {
         set_dont_retime $ff true
         set_scan_element false $ff
         set_ungroup [get_cells $inst] false
+    }
+
+    # warn about CDC primitives that no cdc::each call constrained
+    proc check_coverage {} {
+        variable constrained
+        set done {}
+        foreach k {gray sync_2ff afifo} {
+            if {[info exists constrained($k)]} { lappend done {*}$constrained($k) }
+        }
+        set all [get_cells -hier -quiet -filter "ref_name =~ sync_2ff* || ref_name =~ sync_gray* || ref_name =~ async_fifo*"]
+        foreach_in_collection c $all {
+            set n [get_object_name $c]
+            if {$n ni $done} { puts "WARNING: CDC primitive $n has no CDC constraints" }
+        }
     }
 
 }

@@ -11,6 +11,10 @@ namespace eval ds_rx_fe {
         set pfx [expr {$fe eq "" ? "" : "$fe/"}] ;# handles standalone mode
         return [list $fe $pfx]
     }
+    # constraint the Data-strobe RX front-end
+    # `fe`: front-end instance
+    # `dport`: D input port (pad)
+    # `sport`: S input port (pad)
     proc constraints {fe dport sport} {
         global T_RX_CLK
 

@@ -18,14 +18,15 @@ current_design $DESIGN
 set_verification_top
 
 # Clock Gating
-set_clock_gating_style -sequential_cell latch \
-    -control_point before \
-    -control_signal scan_enable \
-    -minimum_bitwidth 4
+# set_clock_gating_style -sequential_cell latch \
+#     -control_point before \
+#     -control_signal scan_enable \
+#     -minimum_bitwidth 4
     # -positive_edge_logic {integrated}
 
 #compile_ultra -no_autoungroup -scan
-compile_ultra -no_autoungroup -gate_clock 
+#compile_ultra -no_autoungroup -gate_clock 
+compile_ultra -no_autoungroup
 
 # DFT I
 #create_test_protocol -infer_clock -infer_asynch

@@ -1,6 +1,7 @@
 # read in design
 # do not put testbench in the list below
 set_app_var hdlin_enable_hier_map true
+set_app_var hdlin_generate_naming_style "%s_%d"
 set verilogout_show_unconnected_pins true
 
 # set sv_files [glob -nocomplain -directory $RTL_DIR *.sv]

@@ -161,7 +161,7 @@ cdc_sys_rx u_cdc (
     .o_sys_timecode(cdc_sys_timecode_data)
 );
 
-rx_buffer_wr bufwr (
+rx_buffer_wr u_bufwr (
     .i_sys_clk(i_sys_clk),
     .i_sys_rstn(i_sys_rstn),
     .i_rx_enable(i_rx_enable),
@@ -177,7 +177,7 @@ rx_buffer_wr bufwr (
 );
 
 // these go into the FSM
-rx_link_mon mon(
+rx_link_mon u_mon(
     .i_sys_clk(i_sys_clk),
     .i_sys_rstn(i_sys_rstn),
     .i_rx_enable(i_rx_enable),

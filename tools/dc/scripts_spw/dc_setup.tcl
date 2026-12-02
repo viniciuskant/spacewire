@@ -1,6 +1,33 @@
-# library dir & path
-set DC_DIR $DC_DIR
-set PDK_MACRO $PDK_MACRO
+set PROJECT_ROOT $::env(PROJECT_ROOT)
+
+set RTL_DIR $::env(RTL_DIR)
+set VERIF_DIR $::env(VERIF_DIR)
+set CONSTRAINTS_DIR $::env(CONSTRAINTS_DIR)
+set PDK_CONFIG $::env(PDK_CONFIG)
+set SETUP_DIR $::env(SETUP_DIR)
+set TOOLS_DIR $::env(TOOLS_DIR)
+
+set DC_DIR $::env(DC_DIR)
+set FC_DIR $::env(FC_DIR)
+set FM_DIR $::env(FM_DIR)
+set VCS_DIR $::env(VCS_DIR)
+
+set PDK_MACRO $::env(PDK_MACRO)
+set DESIGN spw_top
+set SCRIPTS_DIR "${DC_DIR}/scripts_spw"
+
+# output dir
+set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
+
+set RUN_DIR "${DC_DIR}/runs/spw_$RUN_NAME"
+
+set REPORTS_DIR  "$RUN_DIR/reports/"
+set OUTPUTS_DIR  "$RUN_DIR/outputs"
+set WORK_DIR  "$RUN_DIR/work"
+set SNAPSHOT_DIR "$RUN_DIR/snapshots"
+set NETLIST "$OUTPUTS_DIR/netlist"
+set SVF "$OUTPUTS_DIR/svf"
+set CURRENT_RUN "$DC_DIR/current_run_spw"
 
 # design setting
 set DESIGN $DESIGN
@@ -28,18 +55,7 @@ switch -exact $PDK_MACRO {
 set_app_var compile_seqmap_propagate_high_effort false
 set_app_var enable_recovery_removal_arcs true
 
-# output dir
-set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
 
-set RUN_DIR "${DC_DIR}/runs/spw_$RUN_NAME"
-
-set REPORTS_DIR  "$RUN_DIR/reports/"
-set OUTPUTS_DIR  "$RUN_DIR/outputs"
-set WORK_DIR  "$RUN_DIR/work"
-set SNAPSHOT_DIR "$RUN_DIR/snapshots"
-set NETLIST "$OUTPUTS_DIR/netlist"
-set SVF "$OUTPUTS_DIR/svf"
-set CURRENT_RUN "$DC_DIR/current_run_spw"
 
 if {[file exists $RUN_DIR]} {
     error "RUN directory already exists: $RUN_DIR"
