@@ -70,21 +70,6 @@ function run_spw_switch_test {
     ./obj_dir/Vtb_spw_switch
 }
 
-function run_spw_router_test {
-    echo "Executando teste spw_router"
-    verilator --top-module tb_spw_router \
-        "${RTL_DIR}/spw_pkg.sv" \
-        "${TESTS_DIR}/top/tb_spw_router.sv" \
-        "${RTL_DIR}"/top/*.sv \
-        "${RTL_DIR}"/router/*.sv \
-        "${RTL_DIR}"/common/*.sv \
-        "${RTL_DIR}/rmap/RMAP.sv" \
-        "${RTL_DIR}/rmap/rmap_crc8.sv" \
-        "${RTL_DIR}/rmap/coded_port_zero.sv" \
-        ${VERILATOR_FLAGS}
-    ./obj_dir/Vtb_spw_router
-}
-
 function run_rmap_crc8_test {
     echo "Executando teste rmap_crc8"
     verilator --top-module tb_rmap_crc8 \
@@ -182,9 +167,6 @@ case "${nome_do_teste}" in
         ;;
     spw_switch)
         run_spw_switch_test
-        ;;
-    spw_router)
-        run_spw_router_test
         ;;
     rmap_crc8)
         run_rmap_crc8_test

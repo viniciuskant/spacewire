@@ -33,11 +33,11 @@ module sw_in_ctrl #(
     localparam int PW = $clog2(N_PORTS + 1); // bits para n de porta
 
     typedef enum logic [2:0] {
-        ST_IDLE
+        ST_IDLE,
         ST_WAIT_ROUTE_TABLE,
-        ST_REQ
-        ST_SEND
-        ST_EEP
+        ST_REQ,
+        ST_SEND,
+        ST_EEP,
         ST_SPILL
     } state_t;
 
@@ -69,7 +69,7 @@ module sw_in_ctrl #(
     assign addr    = in_data_i[7:0];
     assign is_mark = in_data_i[8];
     assign cand_ok = path_ok || is_log;
-    assign cand    = is_path ?  : (is_log ? lookup_port_i : '0);
+    assign cand    = is_path ? in_data_i : (is_log ? lookup_port_i : '0);
 
 
 
