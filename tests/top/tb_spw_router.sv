@@ -1,6 +1,5 @@
 `timescale 1ns/1ps
 
-// roteador (matriz + porta 0 com RMAP + rmap_reg_bank)
 module tb_spw_router;
 
     logic clk, rst_n;

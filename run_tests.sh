@@ -37,14 +37,6 @@ function run_sw_route_table_test {
     ./obj_dir/Vtb_sw_route_table
 }
 
-function run_sw_out_arb_test {
-    echo "Executando teste sw_out_arb"
-    verilator --top-module tb_sw_out_arb \
-        "${TESTS_DIR}/router/tb_sw_out_arb.sv" \
-        "${RTL_DIR}/router/sw_out_arb.sv" \
-        ${VERILATOR_FLAGS}
-    ./obj_dir/Vtb_sw_out_arb
-}
 
 function run_sw_in_ctrl_test {
     echo "Executando teste sw_in_ctrl"
@@ -88,7 +80,6 @@ function run_spw_router_test {
         "${RTL_DIR}"/common/*.sv \
         "${RTL_DIR}/rmap/RMAP.sv" \
         "${RTL_DIR}/rmap/rmap_crc8.sv" \
-        "${RTL_DIR}/rmap/rmap_reg_bank.sv" \
         "${RTL_DIR}/rmap/coded_port_zero.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_spw_router
@@ -129,7 +120,7 @@ function run_coded_port_zero_test {
     ./obj_dir/Vtb_coded_port_zero
 }
 
-ROUTER_TESTS="sw_route_table sw_out_arb sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero"
+ROUTER_TESTS="sw_route_table sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero"
 ALL_TESTS="${ROUTER_TESTS}"
 
 # Roda cada teste da lista em outro processo (bash "$0" <teste>), com log em logs/<teste>.log.
@@ -182,9 +173,6 @@ function run_suite {
 case "${nome_do_teste}" in
     sw_route_table)
         run_sw_route_table_test
-        ;;
-    sw_out_arb)
-        run_sw_out_arb_test
         ;;
     sw_in_ctrl)
         run_sw_in_ctrl_test

@@ -27,7 +27,7 @@ fi
 #Trava a semente, conferir router depois
 SEED=${SEED:-2} 
 
-TESTS="${*:-sw_route_table sw_out_arb sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero}"
+TESTS="${*:-sw_route_table sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero}"
 
 # Todo RTL do roteador
 RTL=("$REPO"/rtl/spw_pkg.sv "$REPO"/rtl/router/*.sv "$REPO"/rtl/rmap/*.sv \

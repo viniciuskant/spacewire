@@ -11,6 +11,8 @@ module sw_in_ctrl #(
     output logic                           in_rd_en_o,  // retira a frente = 1
 
     // tabela
+    output logic                           lookup_request_o,  // o dado está pronto para a leitura
+    input  logic                           lookup_ready_read_i,  // o dado está pronto para a leitura
     input  logic                           lookup_hit_i,  // rota existe = 1
     input  logic [$clog2(N_PORTS+1)-1:0]   lookup_port_i, // porta da rota (1--N)
 
@@ -30,7 +32,14 @@ module sw_in_ctrl #(
 
     localparam int PW = $clog2(N_PORTS + 1); // bits para n de porta
 
-    typedef enum logic [2:0] {ST_IDLE, ST_REQ, ST_SEND, ST_EEP, ST_SPILL} state_t;
+    typedef enum logic [2:0] {
+        ST_IDLE
+        ST_WAIT_ROUTE_TABLE,
+        ST_REQ
+        ST_SEND
+        ST_EEP
+        ST_SPILL
+    } state_t;
 
     // regs
     state_t        state;
@@ -40,7 +49,7 @@ module sw_in_ctrl #(
     logic          eep_to_idle_q; // depois do ST_EEP: ST_IDLE = 1/ ST_SPILL = 0
 
     // cabeçalho
-    logic [7:0]       addr;      // frente da fifo
+    logic [7:0]       addr, addr_reg;      // frente da fifo
     logic             is_mark;   // EOP/EEP = 1
     logic             is_path;   // caminho (0--N) = 1
     logic             is_log;    // lógico (32--254) com rota = 1
@@ -48,13 +57,21 @@ module sw_in_ctrl #(
     logic [PW-1:0]    cand;      // destino candidato (só vale com cand_ok)
     logic [N_PORTS:0] cand_sel;  // one-hot do candidato
     logic             hdr_ok;    // destino válido e em Run = 1
+    logic             is_reserved;
+    logic             path_ok;
 
+
+
+    assign is_path = (addr <= 8'(N_PORTS)); //  TODO não teria que ser isso? (addr <= 8'd31);
+    assign is_log      = (addr >= 8'd32) && (addr <= 8'd254);
+    assign is_reserved = (addr == 8'd255);
+    assign path_ok = is_path && (addr <= 8'(N_PORTS));
     assign addr    = in_data_i[7:0];
     assign is_mark = in_data_i[8];
-    assign is_path = (addr <= 8'(N_PORTS));
-    assign is_log  = (addr >= 8'd32) && (addr <= 8'd254) && lookup_hit_i;
-    assign cand_ok = is_path || is_log;
-    assign cand    = is_path ? PW'(addr) : (is_log ? lookup_port_i : '0);
+    assign cand_ok = path_ok || is_log;
+    assign cand    = is_path ?  : (is_log ? lookup_port_i : '0);
+
+
 
     // destino
     logic [N_PORTS:0] dest_sel;   // one-hot de dest_q
@@ -113,17 +130,39 @@ module sw_in_ctrl #(
             eep_to_idle_q <= 1'b0;
         end else begin
             err_q <= 1'b0;
+            lookup_request_o <= 1'b0;
+            addr_reg <= addr_reg;
             case (state)
                 // idle
                 ST_IDLE: begin
                     if (!in_empty_i && !is_mark) begin
+                        addr_reg <= addr;
                         if (hdr_ok) begin
-                            dest_q    <= cand;
-                            del_hdr_q <= is_path;  // caminho = 1/ lógico = 0
-                            state     <= ST_REQ;
+                            if (is_path) begin // TODO tento manter a lógica anterior epenas para o caminho até 32
+                                dest_q <= PW'(addr);
+                                del_hdr_q <= 1;  // caminho = 1
+                                state     <= ST_REQ;
+                            end else begin
+                                state     <= ST_WAIT_ROUTE_TABLE;
+                                lookup_request_o <= 1'b1;
+                            end
                         end else begin
                             err_q <= 1'b1;
                             state <= ST_SPILL;
+                        end
+                    end
+                end
+                ST_WAIT_ROUTE_TABLE: begin
+                    // O endereço é válido e a rota existe
+                    if (lookup_ready_read_i) begin
+                        state <= ST_WAIT_ROUTE_TABLE;
+                        lookup_request_o <= 1'b1;
+                        if ((addr >= 8'd32) && (addr <= 8'd254) && lookup_hit_i) begin
+                            dest_q <= lookup_port_i;
+                            del_hdr_q <= 0;  // lógico = 0
+                            state <= ST_REQ;
+                        end else begin
+                            // TODO não sei o que fazer, procurar na documentação
                         end
                     end
                 end
