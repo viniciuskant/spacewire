@@ -37,6 +37,50 @@ function run_sw_route_table_test {
     ./obj_dir/Vtb_sw_route_table
 }
 
+function run_sw_top_test {
+    JOBS=$(nproc)
+    echo "Executando teste sw_top"
+    verilator -DSYNTHESIS --assert --top-module tb_sw_top --build --build-jobs "${JOBS}" \
+        "${RTL_DIR}/spw_pkg.sv" \
+        "${TESTS_DIR}/top/tb_sw_top.sv" \
+        "${RTL_DIR}/top/sw_top.sv" \
+        "${RTL_DIR}/router/sw_route_table.sv" \
+        "${RTL_DIR}/router/sw_in_ctrl.sv" \
+        "${RTL_DIR}/router/sw_crossbar.sv" \
+        "${RTL_DIR}/router/sw_tc_unit.sv" \
+        "${RTL_DIR}/router/sw_out_arb.sv" \
+        "${RTL_DIR}/rmap/coded_port_zero.sv" \
+        "${RTL_DIR}/codec/codec.sv" \
+        "${RTL_DIR}/codec/credit.sv" \
+        "${RTL_DIR}/codec/state_machine.sv" \
+        "${RTL_DIR}/codec/rx/cdc_sys_rx.sv" \
+        "${RTL_DIR}/codec/rx/rx_buffer_wr.sv" \
+        "${RTL_DIR}/codec/rx/rx_decoder.sv" \
+        "${RTL_DIR}/codec/rx/rx_ds_capture.sv" \
+        "${RTL_DIR}/codec/rx/rx_ds_fe.sv" \
+        "${RTL_DIR}/codec/rx/rx_link_mon.sv" \
+        "${RTL_DIR}/codec/rx/rx.sv" \
+        "${RTL_DIR}/codec/tx/cdc_sys_tx.sv" \
+        "${RTL_DIR}/codec/tx/tx_ds_encoder.sv" \
+        "${RTL_DIR}/codec/tx/tx_enable_gen.sv" \
+        "${RTL_DIR}/codec/tx/tx_selector.sv" \
+        "${RTL_DIR}/codec/tx/tx_serializer.sv" \
+        "${RTL_DIR}/codec/tx/tx_spill.sv" \
+        "${RTL_DIR}/codec/tx/tx.sv" \
+        "${RTL_DIR}/codec/tx/tx_timecode_slot.sv" \
+        "${RTL_DIR}/rmap/coded_port_zero.sv" \
+        "${RTL_DIR}/rmap/rmap_crc8.sv" \
+        "${RTL_DIR}/rmap/RMAP.sv" \
+        "${RTL_DIR}/common/async_fifo.sv" \
+        "${RTL_DIR}/common/fifo.sv" \
+        "${RTL_DIR}/common/reset_sync.sv" \
+        "${RTL_DIR}/common/sync_2ff.sv" \
+        "${RTL_DIR}/common/sync_gray.sv" \
+        ${VERILATOR_FLAGS}
+
+    ./obj_dir/Vtb_sw_top
+}
+
 
 function run_sw_in_ctrl_test {
     echo "Executando teste sw_in_ctrl"
@@ -165,8 +209,8 @@ case "${nome_do_teste}" in
     sw_tc_unit)
         run_sw_tc_unit_test
         ;;
-    spw_switch)
-        run_spw_switch_test
+    sw_top)
+        run_sw_top_test
         ;;
     rmap_crc8)
         run_rmap_crc8_test

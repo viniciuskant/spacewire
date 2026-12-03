@@ -10,18 +10,21 @@ module rx_ds_fe (
     output logic o_pair_valid
 );
 
-wire ds_xor;
-// cells from IHP130
-EO2JIX1 u_xor (
-    .A (i_D),
-    .B (i_S),
-    .Q (ds_xor)
-);
+`ifndef SYNTHESIS
+    wire ds_xor;
+    EO2JIX1 u_xor (
+        .A (i_D),
+        .B (i_S),
+        .Q (ds_xor)
+    );
 
-BUFJIX4 u_buf (
-    .A(ds_xor),
-    .Q (o_rx_clk)
-);
+    BUFJIX4 u_buf (
+        .A (ds_xor),
+        .Q (o_rx_clk)
+    );
+`else
+    assign o_rx_clk = i_D ^ i_S;
+`endif
 
 logic d_pos;    // bit captured on the rising edge (earlier bit of a pair)
 logic d_neg;    // bit captured on the falling edge (later bit of a pair)

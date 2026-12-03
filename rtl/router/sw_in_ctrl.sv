@@ -153,10 +153,10 @@ module sw_in_ctrl #(
                     end
                 end
                 ST_WAIT_ROUTE_TABLE: begin
+                    lookup_request_o <= 1'b1;
                     // O endereço é válido e a rota existe
                     if (lookup_ready_read_i) begin
                         state <= ST_WAIT_ROUTE_TABLE;
-                        lookup_request_o <= 1'b1;
                         if ((addr >= 8'd32) && (addr <= 8'd254) && lookup_hit_i) begin
                             dest_q <= lookup_port_i;
                             del_hdr_q <= 0;  // lógico = 0

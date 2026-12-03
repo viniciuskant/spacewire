@@ -1,4 +1,4 @@
-module spw_top #(
+module sw_top #(
     parameter int N_PORTS = 4,
     parameter int RX_AW   = 6,
     parameter int TX_AW   = 6
@@ -25,25 +25,16 @@ module spw_top #(
     // Time-code
     input  logic tc_en_i,
 
-    // Tabela de rotas 
-    // TODO apagar todos esses sinais aqui e usar de fato o RMAP
-    input  logic tbl_wr_en_i,
-    input  logic [7:0] tbl_addr_i,
-    input  logic [$clog2(N_PORTS+1)-1:0] tbl_port_i,
-    input  logic tbl_valid_i,
-
     // Status
     output logic [N_PORTS:1] link_error_o,
-
     output logic [N_PORTS:0] err_route_o,
-    output logic [N_PORTS:0] out_busy_o,
-
     output logic [N_PORTS:1][2:0] link_state_o
 );
 
     import spw_pkg::*;
 
     localparam int PW = $clog2(N_PORTS + 1);
+
 
     // ====================================================
     // Sinais entre codecs e switch
@@ -111,10 +102,7 @@ module spw_top #(
     logic [N_PORTS:0]      link_run;
     logic [N_PORTS:1]      link_run_codec;
 
-    // Tabela de rotas
-    logic [N_PORTS:0][7:0]    look_addr;
-    logic [N_PORTS:0]        look_hit;
-    logic [N_PORTS:0][PW-1:0] look_port;
+
 
     // Entradas da crossbar
     logic [N_PORTS:0]             ic_wvalid;
@@ -124,12 +112,25 @@ module spw_top #(
     logic [N_PORTS:0]             ic_gnt;
 
     // Crossbar e árbitros
-    logic [N_PORTS:0][N_PORTS:0]  arb_req;
-    logic [N_PORTS:0][N_PORTS:0]  arb_gnt;
 
     // verilator lint_off UNUSEDSIGNAL
+    logic [N_PORTS:0][N_PORTS:0] arb_req;    // linha j = pedidos para a saída j
+    logic [N_PORTS:0][N_PORTS:0] arb_gnt;    // linha j = gnt_o do árbitro j
     logic [N_PORTS:0][PW-1:0]     arb_owner;
     // verilator lint_on UNUSEDSIGNAL
+
+    // TODO me perdi, ver para onde vai
+    logic [N_PORTS:0] out_busy_o;
+
+
+    // Tabela de rotas
+    logic [N_PORTS:0]        lookup_request;
+    logic [N_PORTS:0]        lookup_ready;
+    logic [N_PORTS:0]        lookup_hit;
+    logic [N_PORTS:0][7:0]  lookup_addr;
+    logic [N_PORTS:0][PW-1:0] lookup_port;
+
+    // TODO me perdi, não sei se é util
 
     // ====================================================
     // Integração da porta 0 com as portas físicas
@@ -162,16 +163,11 @@ module spw_top #(
         .clk(clk_sys),
         .rst_n(rst_sys_n),
 
-        .tbl_wr_en_i(tbl_wr_en_i),
-        .tbl_addr_i(tbl_addr_i),
-        .tbl_port_i(tbl_port_i),
-        .tbl_valid_i(tbl_valid_i),
-
         .lookup_request_i(lookup_request),
-        .lookup_addr_i(look_addr),
-        .lookup_ready_o(look_ready),
-        .lookup_hit_o(look_hit),
-        .lookup_port_o(look_port),
+        .lookup_addr_i(lookup_addr),
+        .lookup_ready_o(lookup_ready),
+        .lookup_hit_o(lookup_hit),
+        .lookup_port_o(lookup_port),
 
         .r_data(reg_bank_r_data),
         .w_data(reg_bank_w_data),
@@ -187,7 +183,7 @@ module spw_top #(
 
     for (genvar i = 0; i <= N_PORTS; i++) begin : g_port
 
-        assign look_addr[i] = all_in_data[i][7:0];
+        assign lookup_addr[i] = all_in_data[i][7:0];
 
         // Controlador de entrada
         sw_in_ctrl #(
@@ -202,7 +198,7 @@ module spw_top #(
             .in_rd_en_o(all_in_rd_en[i]),
 
             .lookup_request_o(lookup_request[i]),
-            .lookup_ready_read_i(look_ready[i]),
+            .lookup_ready_read_i(lookup_ready[i]),
             .lookup_hit_i(lookup_hit[i]),
             .lookup_port_i(lookup_port[i]),
 
@@ -217,6 +213,20 @@ module spw_top #(
             .wdata_o(ic_wdata[i]),
 
             .err_o(err_route_o[i])
+        );
+
+        sw_out_arb #(.N_PORTS(N_PORTS)) u_arb (
+            .clk(clk_sys),
+            .rst_n(rst_sys_n),
+        
+            .req_i(arb_req[i]),
+        
+            .wr_en_i(all_out_wr_en[i]),
+            .wr_marker_i(all_out_data[i][8]),  // EOP/EEP solta a saída
+        
+            .gnt_o(arb_gnt[i]),
+            .busy_o(out_busy_o[i]),
+            .owner_o(arb_owner[i])
         );
 
     end   
@@ -234,7 +244,6 @@ module spw_top #(
         .req_i(ic_req),
 
         .gnt_i(arb_gnt),
-
         .out_wr_en_o(all_out_wr_en),
         .out_data_o(all_out_data),
 
