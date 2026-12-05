@@ -29,8 +29,10 @@ module sw_route_table #(
     // Porta de escrita
     always_ff @(posedge clk) begin
         if (w_en) begin
-            if (w_addr[8]) mem_data [w_addr[7:0]] <= w_data; // O RMAP já impede indereços acima
-            else           mem_route[w_addr[7:0]] <= w_data[7:0];
+            if (w_addr[8]) begin
+                if (w_addr[7:4] == 4'h0)
+                    mem_data[w_addr[3:0]] <= w_data; // O RMAP já impede endereços acima
+            end else mem_route[w_addr[7:0]] <= w_data[7:0];
         end
     end
 
@@ -51,8 +53,10 @@ module sw_route_table #(
 
     always_ff @(posedge clk) begin
         if (r_en) begin
-            if (r_addr[8]) r_data <= mem_data[r_addr[7:0]];
-            else           r_data <= {24'b0, route_rdata};
+            if (r_addr[8])
+                r_data <= (r_addr[7:4] == 4'h0) ? mem_data[r_addr[3:0]] : 32'h0;
+            else
+                r_data <= {24'b0, route_rdata};
         end
     end
 
