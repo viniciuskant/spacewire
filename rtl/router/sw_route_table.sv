@@ -41,7 +41,6 @@ module sw_route_table #(
     logic [PW-1:0] rr_ptr_q;
 
     assign route_raddr = r_en ? r_addr[7:0] : lookup_addr_i[rr_ptr_q - 1];
-    assign route_rdata = mem_route[route_raddr];
 
     logic          pending_valid_q;
     logic [PW-1:0] pending_idx_q;
@@ -65,12 +64,11 @@ module sw_route_table #(
     end
 
 
-
-    logic [PW:0] scan_rdata_q;
     logic scan_in_range;
 
 
-    assign scan_in_range = (lookup_addr_i[rr_ptr_q] >= 8'd32) && (lookup_addr_i[rr_ptr_q] <= 8'd254);
+    // assign scan_in_range = (lookup_addr_i[rr_ptr_q] >= 8'd32) && (lookup_addr_i[rr_ptr_q] <= 8'd254);
+    assign scan_in_range = (|lookup_addr_i[rr_ptr_q][7:5]) && (lookup_addr_i[rr_ptr_q] != 8'hFF);
 
     logic [N_PORTS:0] lookup_ready;
 
