@@ -6,6 +6,7 @@ RTL_DIR="${SCRIPT_DIR}/rtl"
 TESTS_DIR="${SCRIPT_DIR}/tests"
 BUILD_DIR="${SCRIPT_DIR}/build"
 WAVES_DIR="${SCRIPT_DIR}/waves"
+SRAM_DIR="${SCRIPT_DIR}/sg13g2_sram/verilog"
 
 VERILATOR_FLAGS="-Wall --assert --language 1800-2017 --timing \
 --trace-structs --binary -Wno-fatal -j 0 \
@@ -88,10 +89,27 @@ function run_sw_in_ctrl_test {
         "${RTL_DIR}/spw_pkg.sv" \
         "${TESTS_DIR}/router/tb_sw_in_ctrl.sv" \
         "${RTL_DIR}/router/sw_in_ctrl.sv" \
-        "${RTL_DIR}/router/sw_route_table.sv" \
+        "${RTL_DIR}/router/lookup_arb.sv" \
+        "${RTL_DIR}/router/mem_router.sv" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_256x32_c2_bm_bist.v" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v" \
         "${RTL_DIR}"/common/*.sv \
+        +define+FUNCTIONAL -Wno-TIMESCALEMOD \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_sw_in_ctrl
+}
+
+function run_lookup_arb_test {
+    echo "Executando teste lookup_arb"
+    verilator --top-module tb_lookup_arb \
+        "${TESTS_DIR}/router/tb_lookup_arb.sv" \
+        "${RTL_DIR}/router/lookup_arb.sv" \
+        "${RTL_DIR}/router/mem_router.sv" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_256x32_c2_bm_bist.v" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v" \
+        +define+FUNCTIONAL -Wno-TIMESCALEMOD \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_lookup_arb
 }
 
 function run_sw_tc_unit_test {
@@ -149,7 +167,7 @@ function run_coded_port_zero_test {
     ./obj_dir/Vtb_coded_port_zero
 }
 
-ROUTER_TESTS="sw_route_table sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero"
+ROUTER_TESTS="sw_route_table lookup_arb sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero"
 ALL_TESTS="${ROUTER_TESTS}"
 
 # Roda cada teste da lista em outro processo (bash "$0" <teste>), com log em logs/<teste>.log.
@@ -202,6 +220,9 @@ function run_suite {
 case "${nome_do_teste}" in
     sw_route_table)
         run_sw_route_table_test
+        ;;
+    lookup_arb)
+        run_lookup_arb_test
         ;;
     sw_in_ctrl)
         run_sw_in_ctrl_test

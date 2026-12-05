@@ -37,3 +37,5 @@ router/sw_crossbar.sv
 router/sw_tc_unit.sv
 
 top/spw_top.sv
+
+../sg13g2_sram/verilog/*.v

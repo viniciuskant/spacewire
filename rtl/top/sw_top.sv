@@ -199,7 +199,6 @@ module sw_top #(
 
             .lookup_request_o(lookup_request[i]),
             .lookup_ready_read_i(lookup_ready[i]),
-            .lookup_hit_i(lookup_hit[i]),
             .lookup_port_i(lookup_port[i]),
 
             .link_run_i(link_run),
