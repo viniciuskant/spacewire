@@ -37,6 +37,7 @@ module sw_route_table #(
 
     logic [7:0] route_raddr;
     logic [7:0] route_rdata;
+    logic [PW-1:0] rr_ptr_q;
 
     assign route_raddr = r_en ? r_addr[7:0] : lookup_addr_i[rr_ptr_q];
     assign route_rdata = mem_route[route_raddr];
@@ -54,9 +55,6 @@ module sw_route_table #(
             else           r_data <= {24'b0, route_rdata};
         end
     end
-
-    logic [PW-1:0] rr_ptr_q;
-
 
     logic          pending_valid_q;
     logic [PW-1:0] pending_idx_q;
