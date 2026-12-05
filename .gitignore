@@ -43,3 +43,5 @@ current_run*
 *.old
 
 *.bk
+
+sg13g2_sram/db/
