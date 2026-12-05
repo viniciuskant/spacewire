@@ -127,11 +127,7 @@ module tb_sw_top;
 
     int monitor_rx_count;
 
-    // Controle dos links do DUT
-    logic [N_PORTS:1] link_start_i;
-    logic [N_PORTS:1] auto_start_i;
-    logic [N_PORTS:1] link_disable_i;
-    logic [N_PORTS:1] run_div_i;
+    // Controle dos links do DUT: registradores das portas (reset: LINK_START = AUTO_START = 1, RUN_DIV = 19)
 
     logic tc_en_i;
 
@@ -157,11 +153,6 @@ module tb_sw_top;
 
         .spw_d_o(spw_d_o),
         .spw_s_o(spw_s_o),
-
-        .link_start_i(link_start_i),
-        .auto_start_i(auto_start_i),
-        .link_disable_i(link_disable_i),
-        .run_div_i(run_div_i),
 
         .tc_en_i(tc_en_i),
 
@@ -295,6 +286,7 @@ module tb_sw_top;
     task send_port1_word(input logic [8:0] word);
         int timeout;
         timeout = 0;
+        @(negedge clk_sys);   // alinha: chamado logo depois do posedge, o wr subia e descia sem borda
         while ((!codec1_link_run || codec1_tx_full) && timeout < 10000) begin
             @(negedge clk_sys);
             timeout++;
@@ -521,6 +513,7 @@ module tb_sw_top;
     logic [7:0] destination_key;
     logic [7:0] status;
     logic [4:0] type_erro;
+    int         rx_before;
 
 
     initial begin
@@ -531,10 +524,6 @@ module tb_sw_top;
         // Inicializacao
         rst_sys_n = 1'b0;
         rst_tx_n  = 1'b0;
-
-        link_start_i   = '0;
-        auto_start_i   = '0;
-        link_disable_i = '0;
 
         tc_en_i = 1'b0;
 
@@ -564,11 +553,6 @@ module tb_sw_top;
         // Inicializacao dos links
         codec1_link_start  = 1'b1;
         monitor_link_start = 1'b1;
-
-        link_start_i[1] = 1'b1;
-        link_start_i[2] = 1'b1;
-        link_start_i[3] = 1'b1;
-        link_start_i[4] = 1'b1;
 
         // Aguarda inicializacao do codec 1
         begin
@@ -615,40 +599,65 @@ module tb_sw_top;
         send_port1_word(9'h005);
         send_port1_word(spw_pkg::CONST_EOP);
 
-        tick(500);
+        for (int t = 0; t < 5000 && monitor_rx_count < 7; t++) tick();
+        tick(500);   // nada além do pacote
 
-        // Configuracao do dispositivo 32 para a porta 1
+        pass_fail("Caminho 2 -> laço 2/3 -> caminho 4",
+            monitor_rx_count == 7 && monitor_rx_buffer[0] == 9'h000 &&
+            monitor_rx_buffer[5] == 9'h005 && monitor_rx_buffer[6] == spw_pkg::CONST_EOP,
+            $sformatf("%0d palavras no monitor", monitor_rx_count));
+
+        // Tabela de rotas: lógico 32 (o iniciador, palavra 0x020, byte 0x080) para a porta 1,
+        // para a resposta do RMAP voltar ao codec 1
         type_erro       = RMAP_ERR_NONE;
         destination_key = 8'hAA;
         status          = 8'h00;
 
-        // 032 = 0x20, deslocado 2 bits para a esquerda para endereçar por byte
-        test_write_reg(32'h00000080, 32'h00000009, 16'h0001, status, destination_key, type_erro);
+        rx_before = codec1_rx_count;
+        test_write_reg(32'h00000080, 32'h00000001, 16'h0001, status, destination_key, type_erro);
 
         tick(5000);
 
-        // Configuracao do dispositivo 16 para a porta 2
-        type_erro       = RMAP_ERR_NONE;
-        destination_key = 8'hAA;
-        status          = 8'h00;
+        // resposta de escrita: 020 001 039 status 0fe tid tid crc EOP (cabeçalho lógico mantido)
+        pass_fail("Resposta do RMAP pelo lógico 32 para a porta 1",
+            codec1_rx_count == rx_before + 9 &&
+            codec1_rx_buffer[rx_before]     == 9'h020 &&
+            codec1_rx_buffer[rx_before + 3] == 9'h000 &&
+            codec1_rx_buffer[rx_before + 8] == spw_pkg::CONST_EOP,
+            $sformatf("%0d palavras novas no codec 1", codec1_rx_count - rx_before));
 
-        // 016 = 0x10, deslocado 2 bits para a esquerda para endereçar por byte
-        test_write_reg(32'h00000040, 32'h0000000A, 16'h0001, status, destination_key, type_erro);
+        // Lógico 40 (palavra 0x028, byte 0x0A0) para a porta 4
+        test_write_reg(32'h000000A0, 32'h00000004, 16'h0002, status, destination_key, type_erro);
 
         tick(5000);
 
-        // Nova injecao utilizando alias
-        send_port1_word(9'h010); // rotea pela porta 02 usando o "alias"
-        send_port1_word(9'h004); // rotea pela porta 04
-        send_port1_word(9'h000);
-        send_port1_word(9'h001);
-        send_port1_word(9'h002);
-        send_port1_word(9'h003);
-        send_port1_word(9'h004);
-        send_port1_word(9'h005);
+        // Lógico 40: cabeçalho mantido, sai pela porta 4
+        rx_before = monitor_rx_count;
+        send_port1_word(9'h028);
+        send_port1_word(9'h0C1);
+        send_port1_word(9'h0C2);
         send_port1_word(spw_pkg::CONST_EOP);
 
         tick(500);
+
+        pass_fail("Lógico 40 para a porta 4",
+            monitor_rx_count == rx_before + 4 &&
+            monitor_rx_buffer[rx_before]     == 9'h028 &&
+            monitor_rx_buffer[rx_before + 1] == 9'h0C1 &&
+            monitor_rx_buffer[rx_before + 2] == 9'h0C2 &&
+            monitor_rx_buffer[rx_before + 3] == spw_pkg::CONST_EOP,
+            $sformatf("%0d palavras novas no monitor", monitor_rx_count - rx_before));
+
+        // Lógico 33 sem rota (tabela zerada pela varredura de reset do RMAP): descartado
+        rx_before = monitor_rx_count;
+        send_port1_word(9'h021);
+        send_port1_word(9'h0D1);
+        send_port1_word(spw_pkg::CONST_EOP);
+
+        tick(500);
+
+        pass_fail("Lógico 33 sem rota é descartado", monitor_rx_count == rx_before,
+            $sformatf("%0d palavras novas no monitor", monitor_rx_count - rx_before));
 
         // Exibicao dos buffers recebidos
         print_monitor_buffer();

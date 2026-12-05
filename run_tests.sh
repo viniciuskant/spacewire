@@ -45,7 +45,10 @@ function run_sw_top_test {
         "${RTL_DIR}/spw_pkg.sv" \
         "${TESTS_DIR}/top/tb_sw_top.sv" \
         "${RTL_DIR}/top/sw_top.sv" \
-        "${RTL_DIR}/router/sw_route_table.sv" \
+        "${RTL_DIR}/router/lookup_arb.sv" \
+        "${RTL_DIR}/router/mem_router.sv" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_256x32_c2_bm_bist.v" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v" \
         "${RTL_DIR}/router/sw_in_ctrl.sv" \
         "${RTL_DIR}/router/sw_crossbar.sv" \
         "${RTL_DIR}/router/sw_tc_unit.sv" \

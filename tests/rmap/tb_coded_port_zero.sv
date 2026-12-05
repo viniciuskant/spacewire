@@ -16,11 +16,10 @@ module tb_coded_port_zero;
     logic spw_tx_ready;
 
     logic [31:0] reg_bank_w_data;
-    logic [8:0] reg_bank_w_addr;
+    logic [8:0] reg_bank_addr;
     logic reg_bank_w_en;
 
     logic [31:0] reg_bank_r_data;
-    logic [8:0] reg_bank_r_addr;
     logic reg_bank_r_en;
 
     logic [31:0] reg_mem [0:511];
@@ -43,11 +42,10 @@ module tb_coded_port_zero;
         .spw_tx_ready (spw_tx_ready),
 
         .reg_bank_w_data (reg_bank_w_data),
-        .reg_bank_w_addr (reg_bank_w_addr),
+        .reg_bank_addr (reg_bank_addr),
         .reg_bank_w_en (reg_bank_w_en),
 
         .reg_bank_r_data (reg_bank_r_data),
-        .reg_bank_r_addr (reg_bank_r_addr),
         .reg_bank_r_en (reg_bank_r_en)
     );
 
@@ -60,14 +58,14 @@ module tb_coded_port_zero;
         if (!rst_n) begin
             for (int k = 0; k < 512; k++) reg_mem[k] <= 32'h0;
         end else if (reg_bank_w_en) begin
-            reg_mem[reg_bank_w_addr] <= reg_bank_w_data;
-            $display("[REG] WRITE addr=0x%03h data=0x%08h", reg_bank_w_addr, reg_bank_w_data);
+            reg_mem[reg_bank_addr] <= reg_bank_w_data;
+            $display("[REG] WRITE addr=0x%03h data=0x%08h", reg_bank_addr, reg_bank_w_data);
         end
     end
 
     always_ff @(posedge clk) begin
         if (reg_bank_r_en)
-            reg_bank_r_data <= reg_mem[reg_bank_r_addr];
+            reg_bank_r_data <= reg_mem[reg_bank_addr];
     end
 
     function automatic logic [7:0] calc_crc8(input logic [7:0] seed, input logic [7:0] data);

@@ -2,7 +2,7 @@
 set FM_DIR $FM_DIR
 set PDK_MACRO $PDK_MACRO
 
-set DESIGN spw_top
+set DESIGN sw_top
 
 # Seleciona o setup correspondente ou aborta com erro
 switch -exact $PDK_MACRO {
@@ -31,6 +31,9 @@ switch -exact $PDK_MACRO {
         # library settings
         set TARGET_LIBRARY      $STD_LIB_PATH/ixc013g2ng_stdcell_slow_1p08V_125C.db	    ;#slow
         set SYNTHETIC_LIBRARY "/tools/synopsys/designcompiler/W-2024.09-SP5-4/libraries/syn/dw_foundation.sldb"
+
+        # SRAM macros: mesmo .db do DC (caixa-preta nos dois containers)
+        set SRAM_LIBRARY [list $PROJECT_ROOT/sg13g2_sram/db/RM_IHPSG13_2P_256x32_c2_bm_bist_slow_1p08V_125C.db]
     }
     default {
         puts "ERROR: Invalid PDK_NAME '$current_pdk'."

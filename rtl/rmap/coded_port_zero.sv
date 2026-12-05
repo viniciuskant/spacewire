@@ -13,11 +13,10 @@ module coded_port_zero #(
     output logic spw_tx_valid,
     input logic spw_tx_ready,
 
+    output logic [8:0] reg_bank_addr,    // leitura e escrita (o RMAP não faz as duas juntas)
     output logic [31:0] reg_bank_w_data,
-    output logic [8:0] reg_bank_w_addr,
     output logic reg_bank_w_en,
     input logic [31:0] reg_bank_r_data,
-    output logic [8:0] reg_bank_r_addr,
     output logic reg_bank_r_en
 );
 
@@ -73,12 +72,12 @@ module coded_port_zero #(
         .tx_data (rmap_tx_data),
         .tx_valid (rmap_tx_valid),
 
+        .reg_bank_addr (reg_bank_addr),
+
         .reg_bank_w_data (reg_bank_w_data),
-        .reg_bank_w_addr (reg_bank_w_addr),
         .reg_bank_w_en (reg_bank_w_en),
 
         .reg_bank_r_data (reg_bank_r_data),
-        .reg_bank_r_addr (reg_bank_r_addr),
         .reg_bank_r_en (reg_bank_r_en),
 
         .tx_fifo_full (tx_fifo_full),

@@ -14,7 +14,7 @@ set VCS_DIR $::env(VCS_DIR)
 
 set PDK_MACRO $::env(PDK_MACRO)
 
-set SCRIPTS_DIR "${FM_DIR}/scripts_codec"
+set SCRIPTS_DIR "${FM_DIR}/scripts_spw"
 
 source "${SCRIPTS_DIR}/fm_setup.tcl"
 
@@ -24,9 +24,12 @@ set sh_new_variables true
 read_db $TARGET_LIBRARY
 read_db $GTECH_LIBRARY
 read_db $SYNTHETIC_LIBRARY
+if {[info exists SRAM_LIBRARY]} {
+    foreach db $SRAM_LIBRARY { read_db $db }
+}
 
 set synopsys_auto_setup true
-set_svf "${DC_DIR}/current_run_codec/outputs/svf/${DESIGN}_netlist.svf"
+set_svf "${DC_DIR}/current_run_spw/outputs/svf/${DESIGN}_netlist.svf"
 
 set v_files {}
 lappend v_files "$RTL_DIR/spw_pkg.sv"
@@ -41,7 +44,7 @@ get_designs -quiet r:/*
 
 set_top r:/WORK/$DESIGN
 
-read_verilog -container i -lib WORK "$DC_DIR/current_run_codec/outputs/netlist/${DESIGN}_netlist.v"
+read_verilog -container i -lib WORK "$DC_DIR/current_run_spw/outputs/netlist/${DESIGN}_netlist.v"
 
 set_top i:/WORK/$DESIGN
 

@@ -45,6 +45,11 @@ module RMAP (
     localparam logic [8:0] EOP_PACKET = spw_pkg::CONST_EOP;   // 9'h100
 
     logic [8:0] cnt_rst;
+    // Varredura de reset: 0x020--0x0FE grava 0 (tabela de rotas sem rota), 0x0FF é ignorado
+    // e 0x100--0x109 recebe os valores iniciais. Não começa em 0: 0x001--N são os
+    // registradores das portas (flip-flops com reset próprio). ~234 ciclos, antes de
+    // qualquer link chegar a Run.
+    localparam logic [8:0] RST_SWEEP_START = 9'h020;
     localparam logic [8:0] REG_BASE_ADDR = 9'h100; 
     localparam logic [8:0] REG_END_ADDR = 9'h10A; // 0x109 + 1
 
@@ -842,7 +847,7 @@ module RMAP (
             rx_crc_reg <= 8'h00;
             rx_src_path_addr_zero_detected <= '0;
             rx_src_path_addr_nonzero_detected <= '0;
-            cnt_rst <= REG_BASE_ADDR;
+            cnt_rst <= RST_SWEEP_START;
             rx_cnt_src_path_addr <= '0;
             rx_src_path_valid_len <= '0;
             rx_cnt_target_addr <= '0;

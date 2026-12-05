@@ -31,11 +31,16 @@ rmap/rmap_crc8.sv
 rmap/RMAP.sv
 rmap/coded_port_zero.sv
 
-router/sw_route_table.sv
 router/sw_in_ctrl.sv
+router/sw_out_arb.sv
 router/sw_crossbar.sv
 router/sw_tc_unit.sv
+router/lookup_arb.sv
+router/mem_router.sv
 
-top/spw_top.sv
+top/sw_top.sv
 
-../sg13g2_sram/verilog/*.v
+// SRAM IHP (modelo funcional; sem FUNCTIONAL o modelo usa os sinais atrasados do specify)
++define+FUNCTIONAL
+../sg13g2_sram/verilog/RM_IHPSG13_2P_256x32_c2_bm_bist.v
+../sg13g2_sram/verilog/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v

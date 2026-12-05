@@ -15,12 +15,7 @@ module sw_top #(
     output logic [N_PORTS:1] spw_d_o,
     output logic [N_PORTS:1] spw_s_o,
 
-    // Controle dos links]
-    // TODO isso deve ser mudado para pegar os dados de status dos registradores 
-    input  logic [N_PORTS:1] link_start_i,
-    input  logic [N_PORTS:1] auto_start_i,
-    input  logic [N_PORTS:1] link_disable_i,
-    input  logic [N_PORTS:1][6:0] run_div_i,
+    // Controle dos links: registradores das portas no mem_router (RMAP 0x001--N)
 
     // Time-code
     input  logic tc_en_i,
@@ -79,13 +74,18 @@ module sw_top #(
     // Banco de registradores RMAP
     // ====================================================
 
+    logic [8:0]  reg_bank_addr;
     logic [31:0] reg_bank_w_data;
-    logic [8:0]  reg_bank_w_addr;
     logic        reg_bank_w_en;
 
     logic [31:0] reg_bank_r_data;
-    logic [8:0]  reg_bank_r_addr;
     logic        reg_bank_r_en;
+
+    // Controle dos links (registradores das portas)
+    logic [N_PORTS:1]      link_disable;
+    logic [N_PORTS:1]      link_start;
+    logic [N_PORTS:1]      link_autostart;
+    logic [N_PORTS:1][6:0] link_run_div;
 
     // ====================================================
     // Sinais internos do switch
@@ -123,12 +123,15 @@ module sw_top #(
     logic [N_PORTS:0] out_busy_o;
 
 
-    // Tabela de rotas
+    // Tabela de rotas (lookup_arb -> porta B da SRAM)
     logic [N_PORTS:0]        lookup_request;
     logic [N_PORTS:0]        lookup_ready;
-    logic [N_PORTS:0]        lookup_hit;
-    logic [N_PORTS:0][7:0]  lookup_addr;
-    logic [N_PORTS:0][PW-1:0] lookup_port;
+    logic [N_PORTS:0][7:0]   lookup_addr;
+    logic [PW-1:0]           lookup_port;   // compartilhado, vale no lookup_ready
+
+    logic [7:0]              sram_lookup_addr;
+    logic                    sram_lookup_ren;
+    logic [31:0]             sram_lookup_data;
 
     // TODO me perdi, não sei se é util
 
@@ -154,27 +157,47 @@ module sw_top #(
     assign cfg_in_empty = !spw_tx_valid;
 
     // ====================================================
-    // Tabela de rotas
+    // Memória do roteador e tabela de rotas
     // ====================================================
 
-    sw_route_table #(
+    lookup_arb #(
         .N_PORTS(N_PORTS)
-    ) u_tbl (
+    ) u_lookup (
         .clk(clk_sys),
-        .rst_n(rst_sys_n),
+        .rstn(rst_sys_n),
 
-        .lookup_request_i(lookup_request),
-        .lookup_addr_i(lookup_addr),
-        .lookup_ready_o(lookup_ready),
-        .lookup_hit_o(lookup_hit),
-        .lookup_port_o(lookup_port),
+        .req(lookup_request),
+        .addr(lookup_addr),
+        .done(lookup_ready),
+        .port(lookup_port),
 
-        .r_data(reg_bank_r_data),
-        .w_data(reg_bank_w_data),
-        .w_addr(reg_bank_w_addr),
-        .r_addr(reg_bank_r_addr),
-        .w_en  (reg_bank_w_en),
-        .r_en  (reg_bank_r_en)
+        .lookup_addr(sram_lookup_addr),
+        .lookup_ren(sram_lookup_ren),
+        .lookup_data(sram_lookup_data)
+    );
+
+    mem_router #(
+        .N_PORTS(N_PORTS)
+    ) u_mem (
+        .clk(clk_sys),
+        .rstn(rst_sys_n),
+
+        .rmap_addr(reg_bank_addr),
+        .rmap_wdata(reg_bank_w_data),
+        .rmap_rdata(reg_bank_r_data),
+        .rmap_ren(reg_bank_r_en),
+        .rmap_wen(reg_bank_w_en),
+
+        .lookup_addr(sram_lookup_addr),
+        .lookup_ren(sram_lookup_ren),
+        .lookup_data(sram_lookup_data),
+
+        .link_state(link_state_o),
+        .link_err(link_error_o),
+        .link_disable(link_disable),
+        .link_start(link_start),
+        .link_autostart(link_autostart),
+        .link_run_div(link_run_div)
     );
 
     // ====================================================
@@ -199,7 +222,7 @@ module sw_top #(
 
             .lookup_request_o(lookup_request[i]),
             .lookup_ready_read_i(lookup_ready[i]),
-            .lookup_port_i(lookup_port[i]),
+            .lookup_port_i(lookup_port),
 
             .link_run_i(link_run),
             .out_full_i(all_out_full),
@@ -287,12 +310,11 @@ module sw_top #(
         .spw_tx_valid(spw_tx_valid),
         .spw_tx_ready(cfg_in_rd_en),
 
+        .reg_bank_addr(reg_bank_addr),
         .reg_bank_w_data(reg_bank_w_data),
-        .reg_bank_w_addr(reg_bank_w_addr),
         .reg_bank_w_en(reg_bank_w_en),
 
         .reg_bank_r_data(reg_bank_r_data),
-        .reg_bank_r_addr(reg_bank_r_addr),
         .reg_bank_r_en(reg_bank_r_en)
     );
 
@@ -336,10 +358,10 @@ module sw_top #(
             .o_timecode(tc_rx[p]),
 
             // Controle de link
-            .i_link_start(link_start_i[p]),
-            .i_auto_start(auto_start_i[p]),
-            .i_link_disable(link_disable_i[p]),
-            .i_run_div(run_div_i[p]),
+            .i_link_start(link_start[p]),
+            .i_auto_start(link_autostart[p]),
+            .i_link_disable(link_disable[p]),
+            .i_run_div(link_run_div[p]),
 
             // Status
             .o_link_state(link_state),

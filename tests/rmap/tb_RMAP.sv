@@ -10,11 +10,10 @@ module tb_RMAP;
     logic tx_valid;
 
     logic [31:0] reg_bank_w_data;
-    logic [8:0] reg_bank_w_addr;
+    logic [8:0] reg_bank_addr;
     logic reg_bank_w_en;
 
     logic [31:0] reg_bank_r_data;
-    logic [8:0] reg_bank_r_addr;
     logic reg_bank_r_en;
     logic busy;
 
@@ -34,10 +33,9 @@ module tb_RMAP;
         .tx_data(tx_data),
         .tx_valid(tx_valid),
         .reg_bank_w_data(reg_bank_w_data),
-        .reg_bank_w_addr(reg_bank_w_addr),
+        .reg_bank_addr(reg_bank_addr),
         .reg_bank_w_en(reg_bank_w_en),
         .reg_bank_r_data(reg_bank_r_data),
-        .reg_bank_r_addr(reg_bank_r_addr),
         .reg_bank_r_en(reg_bank_r_en),
         .tx_fifo_full(0),
         .busy(busy)
@@ -117,7 +115,7 @@ module tb_RMAP;
 
     always_ff @(posedge clk) begin
         if (reg_bank_r_en)
-            reg_bank_r_data = reg_mem[reg_bank_r_addr];
+            reg_bank_r_data = reg_mem[reg_bank_addr];
     end
 
     always_ff @(posedge clk) begin
@@ -125,8 +123,8 @@ module tb_RMAP;
             for (integer k = 0;k < 512;k = k + 1)
                 reg_mem[k] <= 32'h00000000;
         end else if (reg_bank_w_en) begin
-            reg_mem[reg_bank_w_addr] <= reg_bank_w_data;
-            $display("[TB][REG] WRITE addr_bus=0x%03h data=0x%08h", reg_bank_w_addr, reg_bank_w_data);
+            reg_mem[reg_bank_addr] <= reg_bank_w_data;
+            $display("[TB][REG] WRITE addr_bus=0x%03h data=0x%08h", reg_bank_addr, reg_bank_w_data);
         end
     end
 
