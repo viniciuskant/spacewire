@@ -145,9 +145,10 @@ module sw_top #(
     assign all_out_full = {tx_full, cfg_out_full};
 
 
-    // TODO acho que para o intuito desse sinal não deveria ser spw_rx_ready
-    // mas sim externar o sinal de busy da porta zero
-    assign link_run = {link_run_codec, spw_rx_ready};
+    // A porta 0 não tem link: está sempre em Run. Fifo do RMAP cheia é controle de
+    // fluxo (cfg_out_full), não link caído; com spw_rx_ready aqui o sw_in_ctrl
+    // descartava/cortava com EEP os comandos que chegavam com o RMAP ocupado.
+    assign link_run = {link_run_codec, 1'b1};
 
     assign {rx_rd_en, cfg_in_rd_en}   = all_in_rd_en;
     assign {tx_data, cfg_out_data}    = all_out_data;

@@ -433,6 +433,16 @@ module tb_sw_top;
     endtask
 
 
+    // READ INCREMENTING sem dados no comando: cabeçalho + EOP
+    task automatic test_read_inc(input logic [31:0] address, input logic [23:0] length, input logic [15:0] transaction_id);
+        logic [7:0] header_crc;
+        begin
+            // 01 = comando, 0011 = read incrementing, 01 = caminho de resposta com até 4 bytes
+            send_header(8'b01_0011_01, transaction_id, address, length, header_crc, 8'hAA, RMAP_ERR_NONE);
+            send_port1_word(spw_pkg::CONST_EOP);
+        end
+    endtask
+
     // Monitor RX do codec da porta 1, basicamente as respostas da porta zero ao comandos
     initial forever begin
         @(negedge clk_sys);
@@ -514,6 +524,8 @@ module tb_sw_top;
     logic [7:0] status;
     logic [4:0] type_erro;
     int         rx_before;
+    logic [4:0] err_route_seen = '0;   // OR de err_route_o
+    always @(posedge clk_sys) err_route_seen <= err_route_seen | err_route_o;
 
 
     initial begin
@@ -658,6 +670,28 @@ module tb_sw_top;
 
         pass_fail("Lógico 33 sem rota é descartado", monitor_rx_count == rx_before,
             $sformatf("%0d palavras novas no monitor", monitor_rx_count - rx_before));
+
+        // Leitura longa seguida de escrita: a resposta da leitura (526 palavras) passa das fifos
+        // de TX da porta 0 (16) e da porta 1 (64) e segura o RMAP enquanto o comando de escrita
+        // chega e enche a fifo de RX da porta 0. O comando tem que esperar, não ser descartado.
+        rx_before = codec1_rx_count;
+        err_route_seen = '0;
+        test_read_inc(32'h00000080, 24'd512, 16'h0010);    // 128 palavras (0x020--0x09F)
+        test_write_reg(32'h00000084, 32'h00000002, 16'h0011, status, destination_key, type_erro);
+
+        for (int t = 0; t < 60000 && codec1_rx_count < rx_before + 535; t++) tick();
+        tick(500);
+
+        // leitura: 12 de cabeçalho + 512 de dados + CRC + EOP = 526; escrita: 9
+        pass_fail("Leitura de 128 palavras + escrita: duas respostas",
+            codec1_rx_count == rx_before + 535 &&
+            codec1_rx_buffer[rx_before + 3]   == 9'h000 &&         // status da leitura
+            codec1_rx_buffer[rx_before + 525] == spw_pkg::CONST_EOP &&
+            codec1_rx_buffer[rx_before + 529] == 9'h000 &&         // status da escrita
+            codec1_rx_buffer[rx_before + 534] == spw_pkg::CONST_EOP &&
+            err_route_seen == '0,
+            $sformatf("%0d palavras novas no codec 1 (esperado 535), erro de rota=%b",
+                      codec1_rx_count - rx_before, err_route_seen));
 
         // Exibicao dos buffers recebidos
         print_monitor_buffer();
