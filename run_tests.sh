@@ -6,6 +6,7 @@ RTL_DIR="${SCRIPT_DIR}/rtl"
 TESTS_DIR="${SCRIPT_DIR}/tests"
 BUILD_DIR="${SCRIPT_DIR}/build"
 WAVES_DIR="${SCRIPT_DIR}/waves"
+SRAM_DIR="${SCRIPT_DIR}/sg13g2_sram/verilog"
 
 VERILATOR_FLAGS="-Wall --assert --language 1800-2017 --timing \
 --trace-structs --binary -Wno-fatal -j 0 \
@@ -28,13 +29,80 @@ function cleanup {
     rm -rf "${WAVES_DIR}"
 }
 
-function run_sw_route_table_test {
-    echo "Executando teste sw_route_table"
-    verilator --top-module tb_sw_route_table \
-        "${TESTS_DIR}/router/tb_sw_route_table.sv" \
-        "${RTL_DIR}/router/sw_route_table.sv" \
+function run_sw_top_test {
+    JOBS=$(nproc)
+    echo "Executando teste sw_top"
+    verilator -DSYNTHESIS --assert --top-module tb_sw_top --build --build-jobs "${JOBS}" \
+        "${RTL_DIR}/spw_pkg.sv" \
+        "${TESTS_DIR}/top/tb_sw_top.sv" \
+        "${RTL_DIR}/top/sw_top.sv" \
+        "${RTL_DIR}/router/lookup_arb.sv" \
+        "${RTL_DIR}/router/mem_router.sv" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_256x32_c2_bm_bist.v" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v" \
+        "${RTL_DIR}/router/sw_in_ctrl.sv" \
+        "${RTL_DIR}/router/sw_crossbar.sv" \
+        "${RTL_DIR}/router/sw_tc_unit.sv" \
+        "${RTL_DIR}/router/sw_out_arb.sv" \
+        "${RTL_DIR}/rmap/coded_port_zero.sv" \
+        "${RTL_DIR}/codec/codec.sv" \
+        "${RTL_DIR}/codec/credit.sv" \
+        "${RTL_DIR}/codec/state_machine.sv" \
+        "${RTL_DIR}/codec/rx/cdc_sys_rx.sv" \
+        "${RTL_DIR}/codec/rx/rx_buffer_wr.sv" \
+        "${RTL_DIR}/codec/rx/rx_decoder.sv" \
+        "${RTL_DIR}/codec/rx/rx_ds_fe.sv" \
+        "${RTL_DIR}/codec/rx/rx_link_mon.sv" \
+        "${RTL_DIR}/codec/rx/rx.sv" \
+        "${RTL_DIR}/codec/tx/cdc_sys_tx.sv" \
+        "${RTL_DIR}/codec/tx/tx_ds_encoder.sv" \
+        "${RTL_DIR}/codec/tx/tx_enable_gen.sv" \
+        "${RTL_DIR}/codec/tx/tx_selector.sv" \
+        "${RTL_DIR}/codec/tx/tx_serializer.sv" \
+        "${RTL_DIR}/codec/tx/tx_spill.sv" \
+        "${RTL_DIR}/codec/tx/tx.sv" \
+        "${RTL_DIR}/codec/tx/tx_timecode_slot.sv" \
+        "${RTL_DIR}/rmap/coded_port_zero.sv" \
+        "${RTL_DIR}/rmap/rmap_crc8.sv" \
+        "${RTL_DIR}/rmap/RMAP.sv" \
+        "${RTL_DIR}/common/async_fifo.sv" \
+        "${RTL_DIR}/common/fifo.sv" \
+        "${RTL_DIR}/common/reset_sync.sv" \
+        "${RTL_DIR}/common/sync_2ff.sv" \
+        "${RTL_DIR}/common/sync_gray.sv" \
         ${VERILATOR_FLAGS}
-    ./obj_dir/Vtb_sw_route_table
+
+    ./obj_dir/Vtb_sw_top
+}
+
+
+function run_sw_in_ctrl_test {
+    echo "Executando teste sw_in_ctrl"
+    verilator --top-module tb_sw_in_ctrl \
+        "${RTL_DIR}/spw_pkg.sv" \
+        "${TESTS_DIR}/router/tb_sw_in_ctrl.sv" \
+        "${RTL_DIR}/router/sw_in_ctrl.sv" \
+        "${RTL_DIR}/router/lookup_arb.sv" \
+        "${RTL_DIR}/router/mem_router.sv" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_256x32_c2_bm_bist.v" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v" \
+        "${RTL_DIR}"/common/*.sv \
+        +define+FUNCTIONAL -Wno-TIMESCALEMOD \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_sw_in_ctrl
+}
+
+function run_lookup_arb_test {
+    echo "Executando teste lookup_arb"
+    verilator --top-module tb_lookup_arb \
+        "${TESTS_DIR}/router/tb_lookup_arb.sv" \
+        "${RTL_DIR}/router/lookup_arb.sv" \
+        "${RTL_DIR}/router/mem_router.sv" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_256x32_c2_bm_bist.v" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v" \
+        +define+FUNCTIONAL -Wno-TIMESCALEMOD \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_lookup_arb
 }
 
 function run_sw_out_arb_test {
@@ -44,18 +112,6 @@ function run_sw_out_arb_test {
         "${RTL_DIR}/router/sw_out_arb.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_sw_out_arb
-}
-
-function run_sw_in_ctrl_test {
-    echo "Executando teste sw_in_ctrl"
-    verilator --top-module tb_sw_in_ctrl \
-        "${RTL_DIR}/spw_pkg.sv" \
-        "${TESTS_DIR}/router/tb_sw_in_ctrl.sv" \
-        "${RTL_DIR}/router/sw_in_ctrl.sv" \
-        "${RTL_DIR}/router/sw_route_table.sv" \
-        "${RTL_DIR}"/common/*.sv \
-        ${VERILATOR_FLAGS}
-    ./obj_dir/Vtb_sw_in_ctrl
 }
 
 function run_sw_tc_unit_test {
@@ -78,22 +134,6 @@ function run_spw_switch_test {
     ./obj_dir/Vtb_spw_switch
 }
 
-function run_spw_router_test {
-    echo "Executando teste spw_router"
-    verilator --top-module tb_spw_router \
-        "${RTL_DIR}/spw_pkg.sv" \
-        "${TESTS_DIR}/top/tb_spw_router.sv" \
-        "${RTL_DIR}"/top/*.sv \
-        "${RTL_DIR}"/router/*.sv \
-        "${RTL_DIR}"/common/*.sv \
-        "${RTL_DIR}/rmap/RMAP.sv" \
-        "${RTL_DIR}/rmap/rmap_crc8.sv" \
-        "${RTL_DIR}/rmap/rmap_reg_bank.sv" \
-        "${RTL_DIR}/rmap/coded_port_zero.sv" \
-        ${VERILATOR_FLAGS}
-    ./obj_dir/Vtb_spw_router
-}
-
 function run_rmap_crc8_test {
     echo "Executando teste rmap_crc8"
     verilator --top-module tb_rmap_crc8 \
@@ -110,7 +150,6 @@ function run_RMAP_test {
         "${TESTS_DIR}/rmap/tb_RMAP.sv" \
         "${RTL_DIR}/rmap/RMAP.sv" \
         "${RTL_DIR}/rmap/rmap_crc8.sv" \
-        "${RTL_DIR}/rmap/rmap_reg_bank.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_RMAP
 }
@@ -124,12 +163,11 @@ function run_coded_port_zero_test {
         "${RTL_DIR}"/common/*.sv \
         "${RTL_DIR}/rmap/RMAP.sv" \
         "${RTL_DIR}/rmap/rmap_crc8.sv" \
-        "${RTL_DIR}/rmap/rmap_reg_bank.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_coded_port_zero
 }
 
-ROUTER_TESTS="sw_route_table sw_out_arb sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero"
+ROUTER_TESTS="lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero"
 ALL_TESTS="${ROUTER_TESTS}"
 
 # Roda cada teste da lista em outro processo (bash "$0" <teste>), com log em logs/<teste>.log.
@@ -180,23 +218,20 @@ function run_suite {
 
 
 case "${nome_do_teste}" in
-    sw_route_table)
-        run_sw_route_table_test
-        ;;
-    sw_out_arb)
-        run_sw_out_arb_test
+    lookup_arb)
+        run_lookup_arb_test
         ;;
     sw_in_ctrl)
         run_sw_in_ctrl_test
         ;;
+    sw_out_arb)
+        run_sw_out_arb_test
+        ;;
     sw_tc_unit)
         run_sw_tc_unit_test
         ;;
-    spw_switch)
-        run_spw_switch_test
-        ;;
-    spw_router)
-        run_spw_router_test
+    sw_top)
+        run_sw_top_test
         ;;
     rmap_crc8)
         run_rmap_crc8_test
@@ -231,11 +266,12 @@ case "${nome_do_teste}" in
         echo "  clean   -> apaga obj_dir, build e waves"
         echo ""
         echo "Exemplos:"
-        echo "  ./run_tests.sh sw_route_table"
+        echo "  ./run_tests.sh sw_in_ctrl"
         echo "  ./run_tests.sh router"
         ;;
     *)
         echo "Teste desconhecido: ${nome_do_teste}"
+        exit 1
         ;;
 esac
 

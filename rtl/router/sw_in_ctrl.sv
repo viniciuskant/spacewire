@@ -10,9 +10,10 @@ module sw_in_ctrl #(
     input  logic                           in_empty_i,
     output logic                           in_rd_en_o,  // retira a frente = 1
 
-    // tabela
-    input  logic                           lookup_hit_i,  // rota existe = 1
-    input  logic [$clog2(N_PORTS+1)-1:0]   lookup_port_i, // porta da rota (1--N)
+    // tabela (lookup_arb): pedido fica em 1 até o pulso de ready; endereço = frente da rx_fifo
+    output logic                           lookup_request_o,     // consulta pendente = 1
+    input  logic                           lookup_ready_read_i,  // resultado válido = 1 (1 ciclo)
+    input  logic [$clog2(N_PORTS+1)-1:0]   lookup_port_i,        // porta da rota (1--N)/ 0 = sem rota
 
     input  logic [N_PORTS:0]               link_run_i,  // link em Run = 1
     input  logic [N_PORTS:0]               out_full_i,  // tx_fifo cheia = 1
@@ -30,7 +31,14 @@ module sw_in_ctrl #(
 
     localparam int PW = $clog2(N_PORTS + 1); // bits para n de porta
 
-    typedef enum logic [2:0] {ST_IDLE, ST_REQ, ST_SEND, ST_EEP, ST_SPILL} state_t;
+    typedef enum logic [2:0] {
+        ST_IDLE,
+        ST_WAIT_ROUTE_TABLE,
+        ST_REQ,
+        ST_SEND,
+        ST_EEP,
+        ST_SPILL
+    } state_t;
 
     // regs
     state_t        state;
@@ -42,19 +50,19 @@ module sw_in_ctrl #(
     // cabeçalho
     logic [7:0]       addr;      // frente da fifo
     logic             is_mark;   // EOP/EEP = 1
-    logic             is_path;   // caminho (0--N) = 1
-    logic             is_log;    // lógico (32--254) com rota = 1
-    logic             cand_ok;   // cabeçalho válido = 1 (0 agora é a porta 0)
-    logic [PW-1:0]    cand;      // destino candidato (só vale com cand_ok)
-    logic [N_PORTS:0] cand_sel;  // one-hot do candidato
-    logic             hdr_ok;    // destino válido e em Run = 1
+    logic             is_path;   // caminho para porta existente (0--N) = 1; N+1--31 é erro
+    logic             is_log;    // lógico (32--254) = 1; 255 é erro
+    logic [N_PORTS:0] cand_sel;  // one-hot do caminho (zero se não for caminho)
+    logic             hdr_ok;    // caminho com destino em Run = 1
+    logic [N_PORTS:0] lk_sel;    // one-hot da porta consultada (zero = sem rota)
+    logic             route_ok;  // rota existe e destino em Run = 1
 
     assign addr    = in_data_i[7:0];
     assign is_mark = in_data_i[8];
     assign is_path = (addr <= 8'(N_PORTS));
-    assign is_log  = (addr >= 8'd32) && (addr <= 8'd254) && lookup_hit_i;
-    assign cand_ok = is_path || is_log;
-    assign cand    = is_path ? PW'(addr) : (is_log ? lookup_port_i : '0);
+    assign is_log  = (addr >= 8'd32) && (addr <= 8'd254);
+
+
 
     // destino
     logic [N_PORTS:0] dest_sel;   // one-hot de dest_q
@@ -66,12 +74,15 @@ module sw_in_ctrl #(
     // one-hot por comparação: cabeçalho inválido ou > N vira zero (índice seguro)
     always_comb begin
         for (int i = 0; i <= N_PORTS; i++) begin
-            cand_sel[i] = cand_ok && (cand == PW'(unsigned'(i)));
+            cand_sel[i] = is_path && (addr == 8'(i));
+            lk_sel[i]   = (i != 0) && (lookup_port_i == PW'(unsigned'(i)));  // 0 = sem rota
             dest_sel[i] = (dest_q == PW'(unsigned'(i)));
         end
     end
 
     assign hdr_ok    = |(cand_sel & link_run_i);
+    assign route_ok  = |(lk_sel & link_run_i);
+    assign lookup_request_o = (state == ST_WAIT_ROUTE_TABLE);  // cai junto com a saída do estado
     assign dest_full  = |(dest_sel & out_full_i);
     assign dest_up    = |(dest_sel & link_run_i);
     assign my_link_up = link_run_i[MY_PORT];
@@ -84,7 +95,7 @@ module sw_in_ctrl #(
         wdata_o    = in_data_i;
         req_o      = '0;
         case (state)
-            ST_IDLE:  in_rd_en_o = !in_empty_i && (is_mark || !hdr_ok); // marcador sozinho ou erro
+            ST_IDLE:  in_rd_en_o = !in_empty_i && (is_mark || (!is_log && !hdr_ok)); // marcador sozinho ou erro
             ST_REQ: begin
                 req_o      = dest_sel;
                 in_rd_en_o = gnt_i && del_hdr_q && dest_up;  // apaga cabeçalho/ caiu: ST_SPILL apaga
@@ -117,11 +128,26 @@ module sw_in_ctrl #(
                 // idle
                 ST_IDLE: begin
                     if (!in_empty_i && !is_mark) begin
-                        if (hdr_ok) begin
-                            dest_q    <= cand;
-                            del_hdr_q <= is_path;  // caminho = 1/ lógico = 0
+                        if (is_log) begin                // lógico: consulta a tabela
+                            state <= ST_WAIT_ROUTE_TABLE;
+                        end else if (hdr_ok) begin       // caminho com destino em Run
+                            dest_q    <= PW'(addr);
+                            del_hdr_q <= 1'b1;           // caminho = 1
                             state     <= ST_REQ;
-                        end else begin
+                        end else begin                   // caminho inexistente/ caído ou 255
+                            err_q <= 1'b1;
+                            state <= ST_SPILL;
+                        end
+                    end
+                end
+                // espera a tabela (cabeçalho fica na frente da rx_fifo)
+                ST_WAIT_ROUTE_TABLE: begin
+                    if (lookup_ready_read_i) begin
+                        if (route_ok) begin              // rota existe e destino em Run
+                            dest_q    <= lookup_port_i;
+                            del_hdr_q <= 1'b0;           // lógico = 0
+                            state     <= ST_REQ;
+                        end else begin                   // sem rota ou destino caído: ST_SPILL apaga o cabeçalho
                             err_q <= 1'b1;
                             state <= ST_SPILL;
                         end

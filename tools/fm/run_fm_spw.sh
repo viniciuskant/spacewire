@@ -5,8 +5,8 @@ if [ -z "${PROJECT_ROOT:-}" ]; then
     exit 1
 fi
 
-if [ ! -d "${DC_DIR}/current_run" ]; then
-    echo "ERROR: DC run directory not found: '${DC_DIR}/curente_run'." >&2
+if [ ! -d "${DC_DIR}/current_run_spw" ]; then
+    echo "ERROR: DC run directory not found: '${DC_DIR}/current_run_spw'." >&2
     echo "       Please run Design Compiler (dc) before starting Formality." >&2
     exit 1
 fi

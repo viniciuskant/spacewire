@@ -34,13 +34,19 @@ module tb_sw_in_ctrl;
         .o_full(rx_full4), .o_count(rx_cnt4)
     );
 
-    logic                 tbl_wr4, tbl_valid4;
-    logic [7:0]           tbl_addr4;
-    logic [PW4-1:0]       tbl_wport4;
+    logic                 tbl_wr4;
+    logic [8:0]           tbl_addr4;
+    logic [31:0]          tbl_wdata4;
     logic [N4:0][7:0]     look4;
+    logic [N4:0]          lreq4;
     // verilator lint_off UNUSEDSIGNAL
-    logic [N4:0]          hit4;         // só a consulta 0 é usada
-    logic [N4:0][PW4-1:0] lport4;
+    logic [N4:0]          ldone4;       // só a entrada 1 é usada
+    // verilator lint_on UNUSEDSIGNAL
+    logic [PW4-1:0]       lport4;
+    logic [7:0]           sram_addr4;
+    logic                 sram_ren4;
+    logic [31:0]          sram_data4;
+    // verilator lint_off UNUSEDSIGNAL
     // verilator lint_on UNUSEDSIGNAL
 
     logic [N4:0]          run4, full4, req4;
@@ -51,19 +57,32 @@ module tb_sw_in_ctrl;
     logic                 wv4, err4;
     logic [8:0]           wd4;
 
-    assign look4 = {32'd0, in_data4[7:0]};   // só a consulta 0 é usada
+    // a DUT é a entrada 1 do lookup_arb; as outras não pedem
+    assign look4 = {24'd0, in_data4[7:0], 8'd0};
+    assign lreq4[0] = 1'b0;
+    assign lreq4[N4:2] = '0;
 
-    sw_route_table #(.N_PORTS(N4)) tbl4 (
-        .clk(clk), .rst_n(rst_n),
-        .tbl_wr_en_i(tbl_wr4), .tbl_addr_i(tbl_addr4),
-        .tbl_port_i(tbl_wport4), .tbl_valid_i(tbl_valid4),
-        .lookup_addr_i(look4), .lookup_hit_o(hit4), .lookup_port_o(lport4)
+    lookup_arb #(.N_PORTS(N4)) arb4 (
+        .clk(clk), .rstn(rst_n),
+        .req(lreq4), .addr(look4), .done(ldone4), .port(lport4),
+        .lookup_addr(sram_addr4), .lookup_ren(sram_ren4), .lookup_data(sram_data4)
     );
+
+    // verilator lint_off PINCONNECTEMPTY
+    mem_router #(.N_PORTS(N4)) mem4 (
+        .clk(clk), .rstn(rst_n),
+        .rmap_addr(tbl_addr4), .rmap_wdata(tbl_wdata4), .rmap_rdata(),
+        .rmap_ren(1'b0), .rmap_wen(tbl_wr4),
+        .lookup_addr(sram_addr4), .lookup_ren(sram_ren4), .lookup_data(sram_data4),
+        .link_state('0), .link_err('0),
+        .link_disable(), .link_start(), .link_autostart(), .link_run_div()
+    );
+    // verilator lint_on PINCONNECTEMPTY
 
     sw_in_ctrl #(.N_PORTS(N4), .MY_PORT(1)) dut4 (
         .clk(clk), .rst_n(rst_n),
         .in_data_i(in_data4), .in_empty_i(in_empty4), .in_rd_en_o(rd4),
-        .lookup_hit_i(hit4[0]), .lookup_port_i(lport4[0]),
+        .lookup_request_o(lreq4[1]), .lookup_ready_read_i(ldone4[1]), .lookup_port_i(lport4),
         .link_run_i(run4), .out_full_i(full4),
         .req_o(req4), .gnt_i(gnt4),
         .dest_o(dest4), .wvalid_o(wv4), .wdata_o(wd4), .err_o(err4)
@@ -77,13 +96,19 @@ module tb_sw_in_ctrl;
     logic                 in_empty8;
     logic                 rd8;
 
-    logic                 tbl_wr8, tbl_valid8;
-    logic [7:0]           tbl_addr8;
-    logic [PW8-1:0]       tbl_wport8;
+    logic                 tbl_wr8;
+    logic [8:0]           tbl_addr8;
+    logic [31:0]          tbl_wdata8;
     logic [N8:0][7:0]     look8;
+    logic [N8:0]          lreq8;
     // verilator lint_off UNUSEDSIGNAL
-    logic [N8:0]          hit8;
-    logic [N8:0][PW8-1:0] lport8;
+    logic [N8:0]          ldone8;
+    // verilator lint_on UNUSEDSIGNAL
+    logic [PW8-1:0]       lport8;
+    logic [7:0]           sram_addr8;
+    logic                 sram_ren8;
+    logic [31:0]          sram_data8;
+    // verilator lint_off UNUSEDSIGNAL
     // verilator lint_on UNUSEDSIGNAL
 
     logic [N8:0]          run8, full8, req8;
@@ -92,19 +117,31 @@ module tb_sw_in_ctrl;
     logic                 wv8, err8;
     logic [8:0]           wd8;
 
-    assign look8 = {64'd0, in_data8[7:0]};
+    assign look8 = {56'd0, in_data8[7:0], 8'd0};
+    assign lreq8[0] = 1'b0;
+    assign lreq8[N8:2] = '0;
 
-    sw_route_table #(.N_PORTS(N8)) tbl8 (
-        .clk(clk), .rst_n(rst_n),
-        .tbl_wr_en_i(tbl_wr8), .tbl_addr_i(tbl_addr8),
-        .tbl_port_i(tbl_wport8), .tbl_valid_i(tbl_valid8),
-        .lookup_addr_i(look8), .lookup_hit_o(hit8), .lookup_port_o(lport8)
+    lookup_arb #(.N_PORTS(N8)) arb8 (
+        .clk(clk), .rstn(rst_n),
+        .req(lreq8), .addr(look8), .done(ldone8), .port(lport8),
+        .lookup_addr(sram_addr8), .lookup_ren(sram_ren8), .lookup_data(sram_data8)
     );
+
+    // verilator lint_off PINCONNECTEMPTY
+    mem_router #(.N_PORTS(N8)) mem8 (
+        .clk(clk), .rstn(rst_n),
+        .rmap_addr(tbl_addr8), .rmap_wdata(tbl_wdata8), .rmap_rdata(),
+        .rmap_ren(1'b0), .rmap_wen(tbl_wr8),
+        .lookup_addr(sram_addr8), .lookup_ren(sram_ren8), .lookup_data(sram_data8),
+        .link_state('0), .link_err('0),
+        .link_disable(), .link_start(), .link_autostart(), .link_run_div()
+    );
+    // verilator lint_on PINCONNECTEMPTY
 
     sw_in_ctrl #(.N_PORTS(N8), .MY_PORT(1)) dut8 (
         .clk(clk), .rst_n(rst_n),
         .in_data_i(in_data8), .in_empty_i(in_empty8), .in_rd_en_o(rd8),
-        .lookup_hit_i(hit8[0]), .lookup_port_i(lport8[0]),
+        .lookup_request_o(lreq8[1]), .lookup_ready_read_i(ldone8[1]), .lookup_port_i(lport8),
         .link_run_i(run8), .out_full_i(full8),
         .req_o(req8), .gnt_i(gnt8),
         .dest_o(dest8), .wvalid_o(wv8), .wdata_o(wd8), .err_o(err8)
@@ -140,16 +177,25 @@ module tb_sw_in_ctrl;
         for (int t = 0; t < 20 && req4 == '0; t++) tick();
     endtask
 
+    // escrita na tabela pela porta RMAP do mem_router
     task prog4(input logic [7:0] a, input logic [PW4-1:0] p);
-        tbl_wr4 = 1'b1; tbl_addr4 = a; tbl_wport4 = p; tbl_valid4 = 1'b1;
+        tbl_wr4 = 1'b1; tbl_addr4 = {1'b0, a}; tbl_wdata4 = 32'(p);
         tick();
         tbl_wr4 = 1'b0;
     endtask
 
     task prog8(input logic [7:0] a, input logic [PW8-1:0] p);
-        tbl_wr8 = 1'b1; tbl_addr8 = a; tbl_wport8 = p; tbl_valid8 = 1'b1;
+        tbl_wr8 = 1'b1; tbl_addr8 = {1'b0, a}; tbl_wdata8 = 32'(p);
         tick();
         tbl_wr8 = 1'b0;
+    endtask
+
+    // SRAM começa com lixo: zera a tabela (o RMAP faz isso no reset)
+    task clear_tables();
+        for (int a = 32; a <= 254; a++) begin
+            prog4(8'(a), '0);
+            prog8(8'(a), '0);
+        end
     endtask
 
     // Espera a fila esvaziar e o pedido cair.
@@ -231,7 +277,7 @@ module tb_sw_in_ctrl;
             end
             if (err4) err_open = 1'b1;
             else if (int'(dut4.state) == 0) err_open = 1'b0;
-            if (int'(dut4.state) == 3 && wv4 && wd4 !== EEP) begin
+            if (int'(dut4.state) == 4 && wv4 && wd4 !== EEP) begin
                 $display("[FAIL] monitor: ST_EEP gravou %03h (só 101) t=%0t", wd4, $time); mon_err++;
             end
             if (err4) err_cnt++;
@@ -286,15 +332,16 @@ module tb_sw_in_ctrl;
 
         rst_n = 1'b0;
         rxq.delete();
-        tbl_wr4 = 1'b0; tbl_valid4 = 1'b0; tbl_addr4 = '0; tbl_wport4 = '0;
+        tbl_wr4 = 1'b0; tbl_addr4 = '0; tbl_wdata4 = '0;
         run4 = 5'b11111; full4 = '0;
         in_data8 = '0; in_empty8 = 1'b1; gnt8 = 1'b0;
-        tbl_wr8 = 1'b0; tbl_valid8 = 1'b0; tbl_addr8 = '0; tbl_wport8 = '0;
+        tbl_wr8 = 1'b0; tbl_addr8 = '0; tbl_wdata8 = '0;
         run8 = '1; full8 = '0;
         repeat (2) tick();
         rst_n = 1'b1;
         tick();
 
+        clear_tables();
         prog4(8'd44, 3'd3);    // lógico 44 para porta 3
         prog8(8'd100, 4'd8);   // lógico 100 para porta 8 (N = 8)
 
@@ -423,11 +470,11 @@ module tb_sw_in_ctrl;
         gnt_delay = 5;
         push4(9'h002); push4(9'h0B1); push4(EOP);
         wait_req();                           // em ST_REQ esperando gnt
-        ok  = (int'(dut4.state) == 1) && (req4 == 5'b00100);
+        ok  = (int'(dut4.state) == 2) && (req4 == 5'b00100);
         msg = $sformatf("antes: state=%0d req=%b", int'(dut4.state), req4);
         run4 = 5'b11011;                       // porta 2 cai
         tick();
-        ok  = ok && err4 && (req4 == '0) && (int'(dut4.state) == 4);
+        ok  = ok && err4 && (req4 == '0) && (int'(dut4.state) == 5);
         msg = {msg, $sformatf("; depois: err=%b req=%b state=%0d", err4, req4, int'(dut4.state))};
         pass_fail("T12 err e req cai no ciclo seguinte", ok, msg);
         drain("T12");
@@ -465,7 +512,7 @@ module tb_sw_in_ctrl;
         msg = "";
         tick();                                        // ST_SEND para ST_EEP
         for (int c = 0; c < 4; c++) begin
-            if (int'(dut4.state) != 3 || wv4 !== 1'b0 || req4 !== 5'b00100) begin
+            if (int'(dut4.state) != 4 || wv4 !== 1'b0 || req4 !== 5'b00100) begin
                 ok  = 1'b0;
                 msg = $sformatf("ciclo %0d: state=%0d wv=%b req=%b", c, int'(dut4.state), wv4, req4);
             end
@@ -507,7 +554,7 @@ module tb_sw_in_ctrl;
         repeat (6) tick();                             // tudo já na rx_fifo, ST_SEND
         run4 = 5'b11101;
         repeat (2) tick();
-        ok  = int'(dut4.state) == 2 && rx_left() == 3 && (err_cnt - e0) == 0;
+        ok  = int'(dut4.state) == 3 && rx_left() == 3 && (err_cnt - e0) == 0;
         pass_fail("T16 continua em ST_SEND com palavras na fila", ok,
                   $sformatf("state=%0d fila=%0d err=%0d", int'(dut4.state), rx_left(), err_cnt - e0));
         full4 = '0;
@@ -589,7 +636,7 @@ module tb_sw_in_ctrl;
         ok = 1'b1;
         msg = "";
         in_data8 = 9'h064; in_empty8 = 1'b0;
-        tick();
+        for (int t = 0; t < 10 && req8 == '0; t++) tick();   // espera a tabela (lookup_arb + SRAM)
         if (req8 !== 9'h100 || dest8 !== 4'd8) begin ok = 1'b0; msg = {msg, $sformatf("req8=%b dest8=%0d; ", req8, dest8)}; end
         gnt8 = 1'b1; #1;
         if (rd8 !== 1'b0) begin ok = 1'b0; msg = {msg, "cabeçalho lógico apagado; "}; end

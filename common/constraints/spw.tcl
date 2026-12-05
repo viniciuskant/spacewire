@@ -1,5 +1,5 @@
 
-namespace eval spw_top {
+namespace eval sw_top {
 
     variable N_PORTS 4
     variable D_IN_PORTS spw_d_i
@@ -17,7 +17,7 @@ namespace eval spw_top {
         foreach_in_collection c [get_cells -filter "ref_name =~ codec*" *] {
             set n [get_object_name $c]
             # last number in the name is the generate index: g_codec[1].u_codec, g_codec_1_u_codec, ...
-            if {![regexp {(\d+)\D*$} $n -> i]} { error "spw_top: cannot find port index in '$n'" }
+            if {![regexp {(\d+)\D*$} $n -> i]} { error "sw_top: cannot find port index in '$n'" }
             lappend l [list $i $n]
         }
         return [lsort -integer -index 0 $l]

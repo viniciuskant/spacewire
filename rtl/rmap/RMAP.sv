@@ -11,12 +11,12 @@ module RMAP (
     output logic [8:0] tx_data,
     output logic tx_valid,
 
+    output logic [8:0] reg_bank_addr,
+
     output logic [31:0] reg_bank_w_data,
-    output logic [8:0] reg_bank_w_addr,
     output logic reg_bank_w_en,
 
     input logic [31:0] reg_bank_r_data,
-    output logic [8:0] reg_bank_r_addr,
     output logic reg_bank_r_en,
 
     input logic tx_fifo_full,
@@ -45,6 +45,11 @@ module RMAP (
     localparam logic [8:0] EOP_PACKET = spw_pkg::CONST_EOP;   // 9'h100
 
     logic [8:0] cnt_rst;
+    // Varredura de reset: 0x020--0x0FE grava 0 (tabela de rotas sem rota), 0x0FF é ignorado
+    // e 0x100--0x109 recebe os valores iniciais. Não começa em 0: 0x001--N são os
+    // registradores das portas (flip-flops com reset próprio). ~234 ciclos, antes de
+    // qualquer link chegar a Run.
+    localparam logic [8:0] RST_SWEEP_START = 9'h020;
     localparam logic [8:0] REG_BASE_ADDR = 9'h100; 
     localparam logic [8:0] REG_END_ADDR = 9'h10A; // 0x109 + 1
 
@@ -191,13 +196,12 @@ module RMAP (
         next_state = state;
         rx_crc_data_in = rx_data_reg[7:0];
         reg_bank_w_en = 1'b0;
-        reg_bank_w_addr = 9'h0;
         reg_bank_w_data = 32'h0;
         rx_error_code = '0;
         tx_data = '0; // default
         tx_reg_bank_r_en = 1'b0; // default
         reg_bank_r_en = 1'b0; // default
-        reg_bank_r_addr = tx_reg_bank_r_addr;
+        reg_bank_addr = tx_reg_bank_r_addr;
         rx_crc_valid = rx_valid_reg;
         busy = 1'b0;
         tx_valid = 1'b0;
@@ -218,7 +222,7 @@ module RMAP (
                     if (cnt_rst == REG_END_ADDR) begin
                         next_state = RX_IDLE;
                     end
-                    reg_bank_w_addr = cnt_rst;
+                    reg_bank_addr = cnt_rst;
                     reg_bank_w_en = 1'b1;
                     case (cnt_rst)
                         REG_BASE_ADDR + 9'd0: reg_bank_w_data = NETWORK_DISCOVERY_REGISTER;
@@ -281,7 +285,7 @@ module RMAP (
                     rx_error_code = 4'h7;
                 end else if (rx_valid_reg) begin
                     if (rx_data_reg[7:6] != 2'b01) begin
-                        reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                        reg_bank_addr = ADDR_DESTINATION_KEY;
                         reg_bank_r_en = 1'b1;
                         next_state = RX_DESTINATION_KEY;
                         rx_error_detect = 1'b1;
@@ -291,12 +295,12 @@ module RMAP (
                             CMD_READ_SINGLE, 
                             CMD_READ_INC, 
                             CMD_READ_MODIFY_WRITE: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                             end
                             CMD_WRITE: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                                 if (rx_data_reg[1:0] != 2'b01) begin
@@ -306,7 +310,7 @@ module RMAP (
                             end
 
                             4'b1000, 4'b1001, 4'b1010, 4'b1011, 4'b1100, 4'b1101, 4'b1111: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                                 rx_error_detect = 1'b1;
@@ -314,7 +318,7 @@ module RMAP (
                             end
 
                             default: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                                 rx_error_detect = 1'b1;
@@ -345,20 +349,25 @@ module RMAP (
                 end
             end
 
-
             RX_SRC_PATH_ADDRESS: begin
                 if (rx_valid_reg && (rx_data_reg == EOP_PACKET)) begin
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h5;
-                end else if (rx_valid_reg && (rx_data_reg == EEP_PACKET)) begin
+                end
+                else if (rx_valid_reg && (rx_data_reg == EEP_PACKET)) begin
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h7;
-                end else if (rx_valid_reg) begin
-                    if ( (!rx_src_path_addr_nonzero_detected && (!(|rx_data_reg)) && (rx_cnt_src_path_addr == (0))) ||
-                        (rx_src_path_addr_zero_detected && (|rx_data_reg)) ) begin
+                end
+                else if (rx_valid_reg) begin
+
+                    if ((rx_src_path_addr_nonzero_detected && !(|rx_data_reg)) ||
+                        (!rx_src_path_addr_nonzero_detected &&
+                        !(|rx_data_reg) &&
+                        (rx_cnt_src_path_addr == (rx_reg_src_path_addr_len - 1)))) begin
+
                         next_state = RX_EOP_STATE; // Error -> but no Reply Packet
-                        no_reply_packet = 1;
-                    end 
+                        no_reply_packet = 1'b1;
+                    end
                     else if (rx_cnt_src_path_addr == (rx_reg_src_path_addr_len - 1)) begin
                         next_state = RX_SRC_LOGICAL_ADDRESS;
                     end
@@ -570,7 +579,7 @@ module RMAP (
                 end
             end
 
-            RX_EOP_STATE: begin // TODO incompleto, não esquever de verificar se de fato chega um EOP
+            RX_EOP_STATE: begin // TODO incompleto, não esquecer de verificar se de fato chega um EOP
                 if (rx_valid_reg) begin
                     if (no_reply_packet_reg) begin // FIX: pega CRC errado
                         if (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET) next_state = RX_IDLE;
@@ -580,6 +589,14 @@ module RMAP (
                             if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
                             else next_state = TX_SRC_PATH_ADDRESS;
                             rx_error_code = 4'h0;
+
+                            // TODO movi para cá a parte de escrita na tabela, pq isso pode causa erros se os endereços não existirem
+                            // analisar se seria necessário fazer o mesmo para o RMW
+                            if (rx_reg_command == CMD_WRITE) begin
+                                reg_bank_addr = rx_target_addr[10:2];
+                                reg_bank_w_en = 1'b1;
+                                reg_bank_w_data = rx_data_write;
+                            end 
                         end else if (!no_reply_packet_reg) begin 
                             if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
                             else next_state = TX_SRC_PATH_ADDRESS;
@@ -754,7 +771,7 @@ module RMAP (
                     tx_valid = 1'b1;
                     case (tx_cnt_data_byte) 
                         2'b00: begin
-                            reg_bank_w_addr = tx_reg_bank_r_addr;
+                            reg_bank_addr = tx_reg_bank_r_addr;
                             reg_bank_w_en = 1'b1;
                             reg_bank_w_data = (rx_mask_write & rx_data_write) | ((~rx_mask_write) & reg_bank_r_data);
 
@@ -804,9 +821,6 @@ module RMAP (
                 if (!tx_fifo_full) begin
                     tx_valid = 1'b1;
                     tx_data = {1'b0, tx_crc_reg};
-                    reg_bank_w_addr = tx_reg_bank_r_addr;
-                    reg_bank_w_en = 1'b1;
-                    reg_bank_w_data = rx_data_write;
                     next_state = TX_EOP_STATE;
                 end
             end 
@@ -833,7 +847,7 @@ module RMAP (
             rx_crc_reg <= 8'h00;
             rx_src_path_addr_zero_detected <= '0;
             rx_src_path_addr_nonzero_detected <= '0;
-            cnt_rst <= REG_BASE_ADDR;
+            cnt_rst <= RST_SWEEP_START;
             rx_cnt_src_path_addr <= '0;
             rx_src_path_valid_len <= '0;
             rx_cnt_target_addr <= '0;
@@ -978,26 +992,27 @@ module RMAP (
                 end
 
                 // ####################### TX #######################
+                // Contadores só andam quando o byte sai (!tx_fifo_full), como o next_state:
+                // com a fifo cheia o estado espera e nada pode avançar.
 
-
-                TX_SRC_PATH_ADDRESS: begin
+                TX_SRC_PATH_ADDRESS: if (!tx_fifo_full) begin
                     if (tx_cnt_src_path_addr < tx_reg_src_path_addr_valid_len) begin
                         tx_cnt_src_path_addr <= tx_cnt_src_path_addr + 1;
                     end
                 end
 
-                TX_HEADER_CRC: begin
+                TX_HEADER_CRC: if (!tx_fifo_full) begin
                     tx_crc_reg <= 8'h00;
                     if (tx_reg_command == CMD_READ_SINGLE || tx_reg_command == CMD_READ_INC) begin
                             tx_reg_bank_r_addr <= tx_reg_bank_r_addr + 1;
                     end else if  (tx_reg_command == CMD_READ_MODIFY_WRITE) begin
                         tx_cnt_data_byte <= '0; // Reseta o contador de bytes
                         tx_cnt_data <= '0;
-                        tx_reg_rmw_data <= reg_bank_r_data;
+                        // a leitura é pedida neste ciclo: o dado só vale no TX_COMMAND_RMW_STATE
                     end
                 end
 
-                TX_DATA_STATE: begin
+                TX_DATA_STATE: if (!tx_fifo_full) begin
                     tx_cnt_data_byte <= tx_cnt_data_byte + 1;
                     if (tx_cnt_data_byte == 2'b11) begin
                         tx_cnt_data <= tx_cnt_data + 1;
@@ -1007,13 +1022,15 @@ module RMAP (
                     end
                 end
 
-                TX_COMMAND_RMW_STATE: begin
+                TX_COMMAND_RMW_STATE: if (!tx_fifo_full) begin
                     if (tx_cnt_data_byte == 2'b11) begin
                         tx_cnt_data_byte <= '0;
                         tx_cnt_data <= tx_cnt_data + 1;
                     end else begin
                         tx_cnt_data_byte <= tx_cnt_data_byte + 1;
                     end
+                    // valor antigo para os bytes 1--3 da resposta (o byte 0 usa o reg_bank_r_data direto)
+                    if (tx_cnt_data_byte == 2'b00) tx_reg_rmw_data <= reg_bank_r_data;
                 end
 
             endcase

@@ -59,7 +59,8 @@ namespace eval ds_rx_fe {
         # "" means the FE module is the top level in this synthesis.
         # Set FE = "u_codec/u_rx/u_ds_fe" at top.
 
-        create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}${XOR_INST}/${XOR_OUT}]
+        # create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}${XOR_INST}/${XOR_OUT}]
+        create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}o_rx_clk]
 
         # pad -> XOR output, per corner (measure: report_timing -from {d s} -to ${FE}u_xor/*)
         set_clock_latency -source -early 0.30 [get_clocks $clk]

@@ -1,0 +1,378 @@
+module sw_top #(
+    parameter int N_PORTS = 4,
+    parameter int RX_AW   = 6,
+    parameter int TX_AW   = 6
+)(
+    // Clocks e resets
+    input  logic clk_sys,
+    input  logic clk_tx,
+    input  logic rst_sys_n,
+    input  logic rst_tx_n,
+
+    // Interfaces físicas SpaceWire
+    input  logic [N_PORTS:1] spw_d_i,
+    input  logic [N_PORTS:1] spw_s_i,
+    output logic [N_PORTS:1] spw_d_o,
+    output logic [N_PORTS:1] spw_s_o,
+
+    // Controle dos links: registradores das portas no mem_router (RMAP 0x001--N)
+
+    // Time-code
+    input  logic tc_en_i,
+
+    // Status
+    output logic [N_PORTS:1] link_error_o,
+    output logic [N_PORTS:0] err_route_o,
+    output logic [N_PORTS:1][2:0] link_state_o
+);
+
+    import spw_pkg::*;
+
+    localparam int PW = $clog2(N_PORTS + 1);
+
+
+    // ====================================================
+    // Sinais entre codecs e switch
+    // ====================================================
+
+    logic [N_PORTS:1][8:0] rx_data;
+    logic [N_PORTS:1]      rx_empty;
+    logic [N_PORTS:1]      rx_rd_en;
+    logic [N_PORTS:1]      rx_valid;
+
+    logic [N_PORTS:1][8:0] tx_data;
+    logic [N_PORTS:1]      tx_full;
+    logic [N_PORTS:1]      tx_wr_en;
+
+    // ====================================================
+    // Time-code
+    // ====================================================
+
+    logic [N_PORTS:1]      tc_got;
+    logic [N_PORTS:1][7:0] tc_rx;
+
+    logic [N_PORTS:1]      tc_send;
+    logic [7:0]            tc_tx;
+    logic [5:0]            tc_reg;
+
+    // ====================================================
+    // Porta 0 - RMAP
+    // ====================================================
+
+    logic [8:0] cfg_out_data;
+    logic       cfg_out_wr_en;
+    logic       cfg_out_full;
+
+    logic [8:0] cfg_in_data;
+    logic       cfg_in_empty;
+    logic       cfg_in_rd_en;
+
+    logic       spw_rx_ready;
+    logic       spw_tx_valid;
+
+    // ====================================================
+    // Banco de registradores RMAP
+    // ====================================================
+
+    logic [8:0]  reg_bank_addr;
+    logic [31:0] reg_bank_w_data;
+    logic        reg_bank_w_en;
+
+    logic [31:0] reg_bank_r_data;
+    logic        reg_bank_r_en;
+
+    // Controle dos links (registradores das portas)
+    logic [N_PORTS:1]      link_disable;
+    logic [N_PORTS:1]      link_start;
+    logic [N_PORTS:1]      link_autostart;
+    logic [N_PORTS:1][6:0] link_run_div;
+
+    // ====================================================
+    // Sinais internos do switch
+    // ====================================================
+
+    logic [N_PORTS:0][8:0] all_in_data;
+    logic [N_PORTS:0]      all_in_empty;
+    logic [N_PORTS:0]      all_in_rd_en;
+
+    logic [N_PORTS:0][8:0] all_out_data;
+    logic [N_PORTS:0]      all_out_full;
+    logic [N_PORTS:0]      all_out_wr_en;
+
+    logic [N_PORTS:0]      link_run;
+    logic [N_PORTS:1]      link_run_codec;
+
+
+
+    // Entradas da crossbar
+    logic [N_PORTS:0]             ic_wvalid;
+    logic [N_PORTS:0][8:0]        ic_wdata;
+    logic [N_PORTS:0][PW-1:0]     ic_dest;
+    logic [N_PORTS:0][N_PORTS:0]  ic_req;
+    logic [N_PORTS:0]             ic_gnt;
+
+    // Crossbar e árbitros
+
+    // verilator lint_off UNUSEDSIGNAL
+    logic [N_PORTS:0][N_PORTS:0] arb_req;    // linha j = pedidos para a saída j
+    logic [N_PORTS:0][N_PORTS:0] arb_gnt;    // linha j = gnt_o do árbitro j
+    logic [N_PORTS:0][PW-1:0]     arb_owner;
+    // verilator lint_on UNUSEDSIGNAL
+
+    // TODO me perdi, ver para onde vai
+    logic [N_PORTS:0] out_busy_o;
+
+
+    // Tabela de rotas (lookup_arb -> porta B da SRAM)
+    logic [N_PORTS:0]        lookup_request;
+    logic [N_PORTS:0]        lookup_ready;
+    logic [N_PORTS:0][7:0]   lookup_addr;
+    logic [PW-1:0]           lookup_port;   // compartilhado, vale no lookup_ready
+
+    logic [7:0]              sram_lookup_addr;
+    logic                    sram_lookup_ren;
+    logic [31:0]             sram_lookup_data;
+
+    // TODO me perdi, não sei se é util
+
+    // ====================================================
+    // Integração da porta 0 com as portas físicas
+    // ====================================================
+
+    assign all_in_data  = {rx_data, cfg_in_data};
+    assign all_in_empty = {rx_empty, cfg_in_empty};
+
+    assign all_out_full = {tx_full, cfg_out_full};
+
+
+    // A porta 0 não tem link: está sempre em Run. Fifo do RMAP cheia é controle de
+    // fluxo (cfg_out_full), não link caído; com spw_rx_ready aqui o sw_in_ctrl
+    // descartava/cortava com EEP os comandos que chegavam com o RMAP ocupado.
+    assign link_run = {link_run_codec, 1'b1};
+
+    assign {rx_rd_en, cfg_in_rd_en}   = all_in_rd_en;
+    assign {tx_data, cfg_out_data}    = all_out_data;
+    assign {tx_wr_en, cfg_out_wr_en}  = all_out_wr_en;
+
+    assign cfg_out_full = !spw_rx_ready;
+    assign cfg_in_empty = !spw_tx_valid;
+
+    // ====================================================
+    // Memória do roteador e tabela de rotas
+    // ====================================================
+
+    lookup_arb #(
+        .N_PORTS(N_PORTS)
+    ) u_lookup (
+        .clk(clk_sys),
+        .rstn(rst_sys_n),
+
+        .req(lookup_request),
+        .addr(lookup_addr),
+        .done(lookup_ready),
+        .port(lookup_port),
+
+        .lookup_addr(sram_lookup_addr),
+        .lookup_ren(sram_lookup_ren),
+        .lookup_data(sram_lookup_data)
+    );
+
+    mem_router #(
+        .N_PORTS(N_PORTS)
+    ) u_mem (
+        .clk(clk_sys),
+        .rstn(rst_sys_n),
+
+        .rmap_addr(reg_bank_addr),
+        .rmap_wdata(reg_bank_w_data),
+        .rmap_rdata(reg_bank_r_data),
+        .rmap_ren(reg_bank_r_en),
+        .rmap_wen(reg_bank_w_en),
+
+        .lookup_addr(sram_lookup_addr),
+        .lookup_ren(sram_lookup_ren),
+        .lookup_data(sram_lookup_data),
+
+        .link_state(link_state_o),
+        .link_err(link_error_o),
+        .link_disable(link_disable),
+        .link_start(link_start),
+        .link_autostart(link_autostart),
+        .link_run_div(link_run_div)
+    );
+
+    // ====================================================
+    // Controladores de entrada e árbitros de saída
+    // ====================================================
+
+    for (genvar i = 0; i <= N_PORTS; i++) begin : g_port
+
+        assign lookup_addr[i] = all_in_data[i][7:0];
+
+        // Controlador de entrada
+        sw_in_ctrl #(
+            .N_PORTS(N_PORTS),
+            .MY_PORT(i)
+        ) u_in (
+            .clk(clk_sys),
+            .rst_n(rst_sys_n),
+
+            .in_data_i(all_in_data[i]),
+            .in_empty_i(all_in_empty[i]),
+            .in_rd_en_o(all_in_rd_en[i]),
+
+            .lookup_request_o(lookup_request[i]),
+            .lookup_ready_read_i(lookup_ready[i]),
+            .lookup_port_i(lookup_port),
+
+            .link_run_i(link_run),
+            .out_full_i(all_out_full),
+
+            .req_o(ic_req[i]),
+            .gnt_i(ic_gnt[i]),
+
+            .dest_o(ic_dest[i]),
+            .wvalid_o(ic_wvalid[i]),
+            .wdata_o(ic_wdata[i]),
+
+            .err_o(err_route_o[i])
+        );
+
+        sw_out_arb #(.N_PORTS(N_PORTS)) u_arb (
+            .clk(clk_sys),
+            .rst_n(rst_sys_n),
+        
+            .req_i(arb_req[i]),
+        
+            .wr_en_i(all_out_wr_en[i]),
+            .wr_marker_i(all_out_data[i][8]),  // EOP/EEP solta a saída
+        
+            .gnt_o(arb_gnt[i]),
+            .busy_o(out_busy_o[i]),
+            .owner_o(arb_owner[i])
+        );
+
+    end   
+
+    // ====================================================
+    // Crossbar
+    // ====================================================
+
+    sw_crossbar #(
+        .N_PORTS(N_PORTS)
+    ) u_xbar (
+        .wvalid_i(ic_wvalid),
+        .wdata_i(ic_wdata),
+        .dest_i(ic_dest),
+        .req_i(ic_req),
+
+        .gnt_i(arb_gnt),
+        .out_wr_en_o(all_out_wr_en),
+        .out_data_o(all_out_data),
+
+        .req_col_o(arb_req),
+        .gnt_in_o(ic_gnt)
+    );
+
+    // ====================================================
+    // Unidade de time-code
+    // ====================================================
+
+    sw_tc_unit #(
+        .N_PORTS(N_PORTS)
+    ) u_tc (
+        .clk(clk_sys),
+        .rst_n(rst_sys_n),
+
+        .tc_en_i(tc_en_i),
+        .link_run_i(link_run_codec),
+
+        .tc_got_i(tc_got),
+        .tc_rx_i(tc_rx),
+
+        .tc_send_o(tc_send),
+        .tc_tx_o(tc_tx),
+        .tc_reg_o(tc_reg)
+    );
+
+    // ====================================================
+    // Porta 0 - RMAP
+    // ====================================================
+
+    coded_port_zero u_port0 (
+        .clk(clk_sys),
+        .rst_n(rst_sys_n),
+
+        .spw_rx_data(cfg_out_data),
+        .spw_rx_valid(cfg_out_wr_en),
+        .spw_rx_ready(spw_rx_ready),
+
+        .spw_tx_data(cfg_in_data),
+        .spw_tx_valid(spw_tx_valid),
+        .spw_tx_ready(cfg_in_rd_en),
+
+        .reg_bank_addr(reg_bank_addr),
+        .reg_bank_w_data(reg_bank_w_data),
+        .reg_bank_w_en(reg_bank_w_en),
+
+        .reg_bank_r_data(reg_bank_r_data),
+        .reg_bank_r_en(reg_bank_r_en)
+    );
+
+    // ====================================================
+    // Codecs das portas físicas
+    // ====================================================
+
+    for (genvar p = 1; p <= N_PORTS; p++) begin : g_codec
+
+        e_link_state link_state;
+
+        codec #(
+            .RX_AW(RX_AW),
+            .TX_AW(TX_AW)
+        ) u_codec (
+
+            .i_sys_clk(clk_sys),
+            .i_tx_clk(clk_tx),
+            .i_sys_rstn(rst_sys_n),
+            .i_tx_rstn(rst_tx_n),
+
+            .i_D(spw_d_i[p]),
+            .i_S(spw_s_i[p]),
+            .o_D(spw_d_o[p]),
+            .o_S(spw_s_o[p]),
+
+            // TX
+            .i_tx_wr(tx_wr_en[p]),
+            .i_tx_wdata(tx_data[p]),
+            .o_tx_full(tx_full[p]),
+
+            // RX
+            .i_rx_rd(rx_rd_en[p]),
+            .o_rx_rdata(rx_data[p]),
+            .o_rx_valid(rx_valid[p]),
+
+            // Time-code
+            .i_tick(tc_send[p]),
+            .i_timecode(tc_tx),
+            .o_tick(tc_got[p]),
+            .o_timecode(tc_rx[p]),
+
+            // Controle de link
+            .i_link_start(link_start[p]),
+            .i_auto_start(link_autostart[p]),
+            .i_link_disable(link_disable[p]),
+            .i_run_div(link_run_div[p]),
+
+            // Status
+            .o_link_state(link_state),
+            .o_link_run(link_run_codec[p]),
+            .o_link_error(link_error_o[p])
+        );
+
+        assign rx_empty[p] = ~rx_valid[p];
+        assign link_state_o[p] = link_state;
+
+    end
+
+endmodule
