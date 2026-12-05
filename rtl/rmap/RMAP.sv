@@ -992,26 +992,27 @@ module RMAP (
                 end
 
                 // ####################### TX #######################
+                // Contadores só andam quando o byte sai (!tx_fifo_full), como o next_state:
+                // com a fifo cheia o estado espera e nada pode avançar.
 
-
-                TX_SRC_PATH_ADDRESS: begin
+                TX_SRC_PATH_ADDRESS: if (!tx_fifo_full) begin
                     if (tx_cnt_src_path_addr < tx_reg_src_path_addr_valid_len) begin
                         tx_cnt_src_path_addr <= tx_cnt_src_path_addr + 1;
                     end
                 end
 
-                TX_HEADER_CRC: begin
+                TX_HEADER_CRC: if (!tx_fifo_full) begin
                     tx_crc_reg <= 8'h00;
                     if (tx_reg_command == CMD_READ_SINGLE || tx_reg_command == CMD_READ_INC) begin
                             tx_reg_bank_r_addr <= tx_reg_bank_r_addr + 1;
                     end else if  (tx_reg_command == CMD_READ_MODIFY_WRITE) begin
                         tx_cnt_data_byte <= '0; // Reseta o contador de bytes
                         tx_cnt_data <= '0;
-                        tx_reg_rmw_data <= reg_bank_r_data;
+                        // a leitura é pedida neste ciclo: o dado só vale no TX_COMMAND_RMW_STATE
                     end
                 end
 
-                TX_DATA_STATE: begin
+                TX_DATA_STATE: if (!tx_fifo_full) begin
                     tx_cnt_data_byte <= tx_cnt_data_byte + 1;
                     if (tx_cnt_data_byte == 2'b11) begin
                         tx_cnt_data <= tx_cnt_data + 1;
@@ -1021,13 +1022,15 @@ module RMAP (
                     end
                 end
 
-                TX_COMMAND_RMW_STATE: begin
+                TX_COMMAND_RMW_STATE: if (!tx_fifo_full) begin
                     if (tx_cnt_data_byte == 2'b11) begin
                         tx_cnt_data_byte <= '0;
                         tx_cnt_data <= tx_cnt_data + 1;
                     end else begin
                         tx_cnt_data_byte <= tx_cnt_data_byte + 1;
                     end
+                    // valor antigo para os bytes 1--3 da resposta (o byte 0 usa o reg_bank_r_data direto)
+                    if (tx_cnt_data_byte == 2'b00) tx_reg_rmw_data <= reg_bank_r_data;
                 end
 
             endcase

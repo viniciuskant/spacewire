@@ -17,6 +17,11 @@ module tb_RMAP;
     logic reg_bank_r_en;
     logic busy;
 
+    // fifo de TX cheia em ~1/3 dos ciclos: a resposta tem que esperar sem perder nem repetir bytes.
+    // Muda no posedge porque a captura da resposta amostra tx_valid no negedge.
+    logic tx_fifo_full = 1'b0;
+    always @(posedge clk) tx_fifo_full <= ($urandom_range(2) == 0);
+
     // banco de registradores simulado
     logic [31:0] reg_mem [0:511];
 
@@ -37,7 +42,7 @@ module tb_RMAP;
         .reg_bank_w_en(reg_bank_w_en),
         .reg_bank_r_data(reg_bank_r_data),
         .reg_bank_r_en(reg_bank_r_en),
-        .tx_fifo_full(0),
+        .tx_fifo_full(tx_fifo_full),
         .busy(busy)
     );
 
@@ -1124,7 +1129,7 @@ module tb_RMAP;
     end
 
     initial begin
-        #10000;
+        #100000;   // ~0,6 us por comando
         $error("Timeout global da simulacao.");
         $fatal(1);
     end
