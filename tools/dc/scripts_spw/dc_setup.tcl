@@ -13,8 +13,7 @@ set FM_DIR $::env(FM_DIR)
 set VCS_DIR $::env(VCS_DIR)
 
 set PDK_MACRO $::env(PDK_MACRO)
-set DESIGN spw_top
-set SCRIPTS_DIR "${DC_DIR}/scripts_spw"
+set DESIGN sw_top
 
 # output dir
 set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
@@ -83,6 +82,10 @@ if {![file exists $work_path]} {
 # files to backup
 file copy "${DC_DIR}/scripts_spw" $SNAPSHOT_DIR/
 file copy "${RTL_DIR}"        $SNAPSHOT_DIR/
+
+set_host_options -max_cores 4
+report_host_options
+
 
 puts ""
 puts "RUN NAME: $RUN_NAME"

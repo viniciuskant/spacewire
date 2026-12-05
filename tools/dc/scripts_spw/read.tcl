@@ -30,8 +30,10 @@ set v_files [concat $v_files [split [exec find "$RTL_DIR/router" -name "*.sv"] "
 set v_files [concat $v_files [split [exec find "$RTL_DIR/top" -name "*.sv"] "\n"]]
 set v_files [lsearch -all -inline -not -exact $v_files ""]
 
+set my_defines "$PDK_MACRO SYNTHESIS"
+
 if {[llength $v_files] > 0} {
-    analyze -format sverilog -define $PDK_MACRO $v_files
+    analyze -format sverilog -define $my_defines $v_files
 } else {
     puts "ERROR: No .sv files found in $RTL_DIR"
 }

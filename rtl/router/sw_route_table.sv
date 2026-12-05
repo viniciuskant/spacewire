@@ -19,8 +19,9 @@ module sw_route_table #(
 );
 
     localparam int PW = $clog2(N_PORTS + 1);
+    localparam logic [8:0] REG_END_ADDR = 9'h10A; // TODO talvez seja necessário mudar isso a depender
 
-    logic [31:0] mem [0:511];
+    logic [31:0] mem [0:REG_END_ADDR];
 
     logic [PW-1:0] rr_ptr_q;
 
@@ -48,10 +49,12 @@ module sw_route_table #(
 
     // Mux de endereço: prioriza r_en (leitura externa) e pausa a varredura circular
     assign mem_raddr = r_en ? r_addr : (scan_in_range ? scan_addr : 9'd0);
-    assign mem_rdata = mem[mem_raddr];
+    assign mem_rdata = (mem_raddr < REG_END_ADDR) ? mem[mem_raddr] : '0;
 
     always_ff @(posedge clk) begin
-        if (w_en)  mem[w_addr] <= w_data;
+        if (w_en) begin
+            if (w_addr < REG_END_ADDR) mem[w_addr] <= w_data;
+        end
     end
 
     // r_data mantém latência de 1 ciclo: quando r_en=1, mem_raddr = r_addr
