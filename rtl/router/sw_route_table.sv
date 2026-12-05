@@ -38,13 +38,15 @@ module sw_route_table #(
 
 
     logic [7:0] route_raddr;
-    logic [7:0] route_rdata;
     logic [PW-1:0] rr_ptr_q;
 
-    assign route_raddr = r_en ? r_addr[7:0] : lookup_addr_i[rr_ptr_q];
+    assign route_raddr = r_en ? r_addr[7:0] : lookup_addr_i[rr_ptr_q - 1];
     assign route_rdata = mem_route[route_raddr];
 
-
+    logic          pending_valid_q;
+    logic [PW-1:0] pending_idx_q;
+    logic          pending_addr_valid_q;
+    
     // Porta única de leitura: um mux seleciona entre leitura externa (r_addr)
     // e varredura circular. r_en tem prioridade (escolhi isso pq achei mais fácil 
     // que mudar o RMAP e deixar a lógica mais confusa)
@@ -56,13 +58,13 @@ module sw_route_table #(
             if (r_addr[8])
                 r_data <= (r_addr[7:4] == 4'h0) ? mem_data[r_addr[3:0]] : 32'h0;
             else
-                r_data <= {24'b0, route_rdata};
+                r_data <= {24'b0, mem_route[route_raddr]};
+        end else if (pending_valid_q) begin
+            r_data <= {24'b0, mem_route[route_raddr]};
         end
     end
 
-    logic          pending_valid_q;
-    logic [PW-1:0] pending_idx_q;
-    logic          pending_addr_valid_q;
+
 
     logic [PW:0] scan_rdata_q;
     logic scan_in_range;
@@ -70,26 +72,32 @@ module sw_route_table #(
 
     assign scan_in_range = (lookup_addr_i[rr_ptr_q] >= 8'd32) && (lookup_addr_i[rr_ptr_q] <= 8'd254);
 
+    logic [N_PORTS:0] lookup_ready;
+
+    always_ff @(posedge clk) begin
+        if (!rst_n) lookup_ready_o <= '0; 
+        else lookup_ready_o <= lookup_ready;
+    end
 
     always_ff @(posedge clk) begin
         if (pending_valid_q) begin
-            lookup_ready_o <= '0;
-            lookup_ready_o[pending_idx_q] <= 1'b1;
+            lookup_ready <= '0;
+            lookup_ready[pending_idx_q] <= 1'b1;
 
             if (pending_addr_valid_q &&
-                scan_rdata_q[PW] &&
-                (scan_rdata_q[PW-1:0] >= 1) &&
-                (scan_rdata_q[PW-1:0] <= N_PORTS)) begin
+                r_data[PW] &&
+                (r_data[PW-1:0] >= 1) &&
+                (r_data[PW-1:0] <= N_PORTS)) begin
 
                 lookup_hit_o[pending_idx_q]  <= 1'b1;
-                lookup_port_o[pending_idx_q] <= scan_rdata_q[PW-1:0];
+                lookup_port_o[pending_idx_q] <= r_data[PW-1:0];
 
             end else begin
                 lookup_hit_o[pending_idx_q]  <= 1'b0;
                 lookup_port_o[pending_idx_q] <= '0;
             end
         end else begin
-            lookup_ready_o <= '0;
+            lookup_ready <= '0;
         end
     end
 
@@ -100,7 +108,6 @@ module sw_route_table #(
             pending_valid_q      <= 1'b0;
             pending_idx_q        <= '0;
             pending_addr_valid_q <= 1'b0;
-            scan_rdata_q         <= '0;
         end else begin
             if (!r_en) begin
                 pending_valid_q <= lookup_request_i[rr_ptr_q];
@@ -108,7 +115,6 @@ module sw_route_table #(
                 if (lookup_request_i[rr_ptr_q]) begin
                     pending_idx_q        <= rr_ptr_q;
                     pending_addr_valid_q <= scan_in_range;
-                    scan_rdata_q         <= route_rdata[PW:0];
                 end
 
                 if (rr_ptr_q == PW'(N_PORTS))

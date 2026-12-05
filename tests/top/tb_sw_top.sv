@@ -575,17 +575,11 @@ module tb_sw_top;
             repeat (5000) begin
                 if (codec1_link_run === 1'b1)
                     break;
-
                 @(posedge clk_sys);
             end
 
-            pass_fail(
-                "Link externo da porta 1",
-                codec1_link_run === 1'b1,
-                $sformatf(
-                    "codec1_link_run=%b",
-                    codec1_link_run
-                )
+            pass_fail("Link externo da porta 1", codec1_link_run === 1'b1,
+                $sformatf("codec1_link_run=%b", codec1_link_run)
             );
         end
 
@@ -594,18 +588,11 @@ module tb_sw_top;
             repeat (5000) begin
                 if (monitor_link_run === 1'b1)
                     break;
-
                 @(posedge clk_sys);
             end
 
-            pass_fail(
-                "Link monitor da porta 4",
-                monitor_link_run === 1'b1,
-                $sformatf(
-                    "monitor_link_run=%b",
-                    monitor_link_run
-                )
-            );
+            pass_fail("Link monitor da porta 4", monitor_link_run === 1'b1,
+                $sformatf("monitor_link_run=%b", monitor_link_run));
         end
 
         @(posedge clk_sys);
