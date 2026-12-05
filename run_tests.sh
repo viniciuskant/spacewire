@@ -29,15 +29,6 @@ function cleanup {
     rm -rf "${WAVES_DIR}"
 }
 
-function run_sw_route_table_test {
-    echo "Executando teste sw_route_table"
-    verilator --top-module tb_sw_route_table \
-        "${TESTS_DIR}/router/tb_sw_route_table.sv" \
-        "${RTL_DIR}/router/sw_route_table.sv" \
-        ${VERILATOR_FLAGS}
-    ./obj_dir/Vtb_sw_route_table
-}
-
 function run_sw_top_test {
     JOBS=$(nproc)
     echo "Executando teste sw_top"
@@ -60,7 +51,6 @@ function run_sw_top_test {
         "${RTL_DIR}/codec/rx/cdc_sys_rx.sv" \
         "${RTL_DIR}/codec/rx/rx_buffer_wr.sv" \
         "${RTL_DIR}/codec/rx/rx_decoder.sv" \
-        "${RTL_DIR}/codec/rx/rx_ds_capture.sv" \
         "${RTL_DIR}/codec/rx/rx_ds_fe.sv" \
         "${RTL_DIR}/codec/rx/rx_link_mon.sv" \
         "${RTL_DIR}/codec/rx/rx.sv" \
@@ -115,6 +105,15 @@ function run_lookup_arb_test {
     ./obj_dir/Vtb_lookup_arb
 }
 
+function run_sw_out_arb_test {
+    echo "Executando teste sw_out_arb"
+    verilator --top-module tb_sw_out_arb \
+        "${TESTS_DIR}/router/tb_sw_out_arb.sv" \
+        "${RTL_DIR}/router/sw_out_arb.sv" \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_sw_out_arb
+}
+
 function run_sw_tc_unit_test {
     echo "Executando teste sw_tc_unit"
     verilator --top-module tb_sw_tc_unit \
@@ -151,7 +150,6 @@ function run_RMAP_test {
         "${TESTS_DIR}/rmap/tb_RMAP.sv" \
         "${RTL_DIR}/rmap/RMAP.sv" \
         "${RTL_DIR}/rmap/rmap_crc8.sv" \
-        "${RTL_DIR}/rmap/rmap_reg_bank.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_RMAP
 }
@@ -165,12 +163,11 @@ function run_coded_port_zero_test {
         "${RTL_DIR}"/common/*.sv \
         "${RTL_DIR}/rmap/RMAP.sv" \
         "${RTL_DIR}/rmap/rmap_crc8.sv" \
-        "${RTL_DIR}/rmap/rmap_reg_bank.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_coded_port_zero
 }
 
-ROUTER_TESTS="sw_route_table lookup_arb sw_in_ctrl sw_tc_unit spw_switch spw_router rmap_crc8 RMAP coded_port_zero"
+ROUTER_TESTS="lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero"
 ALL_TESTS="${ROUTER_TESTS}"
 
 # Roda cada teste da lista em outro processo (bash "$0" <teste>), com log em logs/<teste>.log.
@@ -221,14 +218,14 @@ function run_suite {
 
 
 case "${nome_do_teste}" in
-    sw_route_table)
-        run_sw_route_table_test
-        ;;
     lookup_arb)
         run_lookup_arb_test
         ;;
     sw_in_ctrl)
         run_sw_in_ctrl_test
+        ;;
+    sw_out_arb)
+        run_sw_out_arb_test
         ;;
     sw_tc_unit)
         run_sw_tc_unit_test
@@ -269,11 +266,12 @@ case "${nome_do_teste}" in
         echo "  clean   -> apaga obj_dir, build e waves"
         echo ""
         echo "Exemplos:"
-        echo "  ./run_tests.sh sw_route_table"
+        echo "  ./run_tests.sh sw_in_ctrl"
         echo "  ./run_tests.sh router"
         ;;
     *)
         echo "Teste desconhecido: ${nome_do_teste}"
+        exit 1
         ;;
 esac
 
