@@ -345,20 +345,25 @@ module RMAP (
                 end
             end
 
-
             RX_SRC_PATH_ADDRESS: begin
                 if (rx_valid_reg && (rx_data_reg == EOP_PACKET)) begin
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h5;
-                end else if (rx_valid_reg && (rx_data_reg == EEP_PACKET)) begin
+                end
+                else if (rx_valid_reg && (rx_data_reg == EEP_PACKET)) begin
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h7;
-                end else if (rx_valid_reg) begin
-                    if ( (!rx_src_path_addr_nonzero_detected && (!(|rx_data_reg)) && (rx_cnt_src_path_addr == (0))) ||
-                        (rx_src_path_addr_zero_detected && (|rx_data_reg)) ) begin
+                end
+                else if (rx_valid_reg) begin
+
+                    if ((rx_src_path_addr_nonzero_detected && !(|rx_data_reg)) ||
+                        (!rx_src_path_addr_nonzero_detected &&
+                        !(|rx_data_reg) &&
+                        (rx_cnt_src_path_addr == (rx_reg_src_path_addr_len - 1)))) begin
+
                         next_state = RX_EOP_STATE; // Error -> but no Reply Packet
-                        no_reply_packet = 1;
-                    end 
+                        no_reply_packet = 1'b1;
+                    end
                     else if (rx_cnt_src_path_addr == (rx_reg_src_path_addr_len - 1)) begin
                         next_state = RX_SRC_LOGICAL_ADDRESS;
                     end
@@ -570,7 +575,7 @@ module RMAP (
                 end
             end
 
-            RX_EOP_STATE: begin // TODO incompleto, não esquever de verificar se de fato chega um EOP
+            RX_EOP_STATE: begin // TODO incompleto, não esquecer de verificar se de fato chega um EOP
                 if (rx_valid_reg) begin
                     if (no_reply_packet_reg) begin // FIX: pega CRC errado
                         if (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET) next_state = RX_IDLE;
@@ -580,6 +585,14 @@ module RMAP (
                             if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
                             else next_state = TX_SRC_PATH_ADDRESS;
                             rx_error_code = 4'h0;
+
+                            // TODO movi para cá a parte de escrita na tabela, pq isso pode causa erros se os endereços não existirem
+                            // analisar se seria necessário fazer o mesmo para o RMW
+                            if (rx_reg_command == CMD_WRITE) begin
+                                reg_bank_w_addr = rx_target_addr[10:2];
+                                reg_bank_w_en = 1'b1;
+                                reg_bank_w_data = rx_data_write;
+                            end 
                         end else if (!no_reply_packet_reg) begin 
                             if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
                             else next_state = TX_SRC_PATH_ADDRESS;
@@ -804,9 +817,6 @@ module RMAP (
                 if (!tx_fifo_full) begin
                     tx_valid = 1'b1;
                     tx_data = {1'b0, tx_crc_reg};
-                    reg_bank_w_addr = tx_reg_bank_r_addr;
-                    reg_bank_w_en = 1'b1;
-                    reg_bank_w_data = rx_data_write;
                     next_state = TX_EOP_STATE;
                 end
             end 

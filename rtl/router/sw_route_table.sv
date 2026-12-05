@@ -88,9 +88,6 @@ module sw_route_table #(
             pending_idx_q        <= '0;
             pending_addr_valid_q <= 1'b0;
             sw_rdata_q            <= '0;
-            lookup_hit_o          <= '0;
-            lookup_port_o         <= '0;
-            lookup_ready_o        <= '0;
         end else begin
             if (!r_en) begin
                 // Sem leitura externa: continua a varredura circular

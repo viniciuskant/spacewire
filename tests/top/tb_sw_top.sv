@@ -9,6 +9,7 @@ module tb_sw_top;
     localparam logic [6:0] EXT_RUN_DIV = 7'h13;
 
     localparam int MONITOR_BUFFER_SIZE = 1024;
+    localparam int CODEC_1_BUFFER_SIZE = 1024;
 
     int n_pass = 0;
     int n_fail = 0;
@@ -19,6 +20,43 @@ module tb_sw_top;
     logic rst_sys_n;
     logic rst_tx_n;
 
+
+    // enum errors
+    localparam logic [4:0] RMAP_ERR_NONE = 5'd0; // Nenhum erro
+    localparam logic [4:0] RMAP_ERR_INVALID_HEADER_CRC = 5'd1;
+    localparam logic [4:0] RMAP_ERR_UNSUPPORTED_PROTOCOL = 5'd2;
+    localparam logic [4:0] RMAP_ERR_SRC_LOGICAL_ADDR = 5'd3;
+    localparam logic [4:0] RMAP_ERR_SRC_PATH_SEQ = 5'd4;
+    localparam logic [4:0] RMAP_ERR_UNUSED_CMD_PKT = 5'd5;
+    localparam logic [4:0] RMAP_ERR_INVALID_DEST_KEY = 5'd6;
+    localparam logic [4:0] RMAP_ERR_INVALID_DATA_CRC = 5'd7;
+    localparam logic [4:0] RMAP_ERR_EARLY_EOP = 5'd8;
+    localparam logic [4:0] RMAP_ERR_CARGO_TOO_LARGE = 5'd9;
+    localparam logic [4:0] RMAP_ERR_EARLY_EEP = 5'd10;
+    localparam logic [4:0] RMAP_ERR_VERIFY_BUFFER_OVERRUN = 5'd11;
+    localparam logic [4:0] RMAP_ERR_CMD_NOT_IMPLEMENTED = 5'd12; 
+    localparam logic [4:0] RMAP_ERR_INVALID_DATA_LENGH = 5'd13; 
+    localparam logic [4:0] RMAP_ERR_INVALID_REGISTER_ADDRESS = 5'd14;
+    localparam logic [4:0] RMAP_ERR_RMW_DATA_LENGH_ERROR = 5'd15;
+    localparam logic [4:0] RMAP_ERR_INVALID_DESTINATION_LOGICAL_ADDRESS = 5'd16;
+
+    // enum code errors
+    localparam logic [7:0] RMAP_CODE_NONE = 8'h00;
+    localparam logic [7:0] RMAP_CODE_NO_REPLY = 8'hFF;
+
+    localparam logic [7:0] RMAP_CODE_UNUSED_CMD_PKT = 8'h02;
+    localparam logic [7:0] RMAP_CODE_INVALID_DEST_KEY = 8'h03;
+    localparam logic [7:0] RMAP_CODE_INVALID_DATA_CRC = 8'h04;
+    localparam logic [7:0] RMAP_CODE_EARLY_EOP = 8'h05;
+    localparam logic [7:0] RMAP_CODE_CARGO_TOO_LARGE = 8'h06;
+    localparam logic [7:0] RMAP_CODE_EARLY_EEP = 8'h07;
+    localparam logic [7:0] RMAP_CODE_VERIFY_BUFFER_OVERRUN = 8'h09;
+    localparam logic [7:0] RMAP_CODE_CMD_NOT_IMPLEMENTED = 8'h0A;
+    localparam logic [7:0] RMAP_CODE_INVALID_DATA_LENGH = 8'h0A;
+    localparam logic [7:0] RMAP_CODE_INVALID_REGISTER_ADDRESS = 8'h0A;
+    localparam logic [7:0] RMAP_CODE_RMW_DATA_LENGH_ERROR = 8'h0B;
+    localparam logic [7:0] RMAP_CODE_INVALID_DESTINATION_LOGICAL_ADDRESS = 8'h0C;
+
     initial clk_sys = 1'b0;
     always #10 clk_sys = ~clk_sys;
 
@@ -28,30 +66,21 @@ module tb_sw_top;
         forever #2.5 clk_tx = ~clk_tx;
     end
 
-    // ====================================================
     // Sinais SpaceWire do DUT
-    // ====================================================
-
     logic [N_PORTS:1] spw_d_i;
     logic [N_PORTS:1] spw_s_i;
 
     logic [N_PORTS:1] spw_d_o;
     logic [N_PORTS:1] spw_s_o;
 
-    // ====================================================
     // Conexao fisica entre portas 2 e 3
-    // ====================================================
-
     assign spw_d_i[2] = spw_d_o[3];
     assign spw_s_i[2] = spw_s_o[3];
 
     assign spw_d_i[3] = spw_d_o[2];
     assign spw_s_i[3] = spw_s_o[2];
 
-    // ====================================================
     // Codec 1: externo conectado a porta 1
-    // ====================================================
-
     logic codec1_d_o;
     logic codec1_s_o;
 
@@ -69,14 +98,14 @@ module tb_sw_top;
 
     logic codec1_link_run;
 
+    logic [8:0] codec1_rx_buffer [0:CODEC_1_BUFFER_SIZE-1];
+    int codec1_rx_count;
+
     // Transmissao do codec 1 para o DUT
     assign spw_d_i[1] = codec1_d_o;
     assign spw_s_i[1] = codec1_s_o;
 
-    // ====================================================
     // Codec 2: monitor conectado a porta 4
-    // ====================================================
-
     logic monitor_d_o;
     logic monitor_s_o;
 
@@ -94,19 +123,11 @@ module tb_sw_top;
     // Neste testbench o TX do monitor nao sera utilizado.
     assign spw_d_i[4] = monitor_d_o;
     assign spw_s_i[4] = monitor_s_o;
-
-    // ====================================================
-    // Buffer de armazenamento do RX da porta 4
-    // ====================================================
-
     logic [8:0] monitor_rx_buffer [0:MONITOR_BUFFER_SIZE-1];
 
     int monitor_rx_count;
 
-    // ====================================================
     // Controle dos links do DUT
-    // ====================================================
-
     logic [N_PORTS:1] link_start_i;
     logic [N_PORTS:1] auto_start_i;
     logic [N_PORTS:1] link_disable_i;
@@ -114,18 +135,11 @@ module tb_sw_top;
 
     logic tc_en_i;
 
-    // ====================================================
-    // Status do DUT
-    // ====================================================
-
     logic [N_PORTS:1] link_error_o;
     logic [N_PORTS:0] err_route_o;
     logic [N_PORTS:1][2:0] link_state_o;
 
-    // ====================================================
     // Instancia do DUT
-    // ====================================================
-
     sw_top #(
         .N_PORTS(N_PORTS),
         .RX_AW(RX_AW),
@@ -156,10 +170,7 @@ module tb_sw_top;
         .link_state_o(link_state_o)
     );
 
-    // ====================================================
     // Codec 1: transmissor externo da porta 1
-    // ====================================================
-
     codec #(
         .RX_AW(RX_AW),
         .TX_AW(TX_AW)
@@ -207,10 +218,7 @@ module tb_sw_top;
         .o_link_error()
     );
 
-    // ====================================================
     // Codec 2: monitor da porta 4
-    // ====================================================
-
     codec #(
         .RX_AW(RX_AW),
         .TX_AW(TX_AW)
@@ -258,10 +266,7 @@ module tb_sw_top;
         .o_link_error()
     );
 
-    // ====================================================
     // Tarefas auxiliares
-    // ====================================================
-
     task tick(input int cycles = 1);
         repeat (cycles) begin
             @(posedge clk_sys);
@@ -269,12 +274,7 @@ module tb_sw_top;
         end
     endtask
 
-    task pass_fail(
-        input string name,
-        input logic ok,
-        input string msg
-    );
-
+    task pass_fail(input string name, input logic ok, input string msg);
         if (ok) begin
             $display("[PASS] %s: %s", name, msg);
             n_pass++;
@@ -282,167 +282,223 @@ module tb_sw_top;
             $error("[FAIL] %s: %s", name, msg);
             n_fail++;
         end
-
     endtask
 
     task check_known_status(input string name);
-
         logic ok;
-
-        ok = !$isunknown(link_error_o) &&
-             !$isunknown(err_route_o) &&
-             !$isunknown(link_state_o);
-
-        pass_fail(
-            name,
-            ok,
-            $sformatf(
-                "link_error=%b err_route=%b link_state=%h",
-                link_error_o,
-                err_route_o,
-                link_state_o
-            )
-        );
-
+        ok = !$isunknown(link_error_o) && !$isunknown(err_route_o) && !$isunknown(link_state_o);
+        pass_fail(name, ok,
+            $sformatf("link_error=%b err_route=%b link_state=%h", link_error_o, err_route_o, link_state_o));
     endtask
 
-    // ====================================================
     // Envio de palavras pela porta 1
-    // ====================================================
-
     task send_port1_word(input logic [8:0] word);
-
         int timeout;
-
         timeout = 0;
-
-        while ((!codec1_link_run || codec1_tx_full) &&
-               timeout < 10000) begin
-
+        while ((!codec1_link_run || codec1_tx_full) && timeout < 10000) begin
             @(negedge clk_sys);
             timeout++;
-
         end
 
         if (timeout >= 10000) begin
-
-            $error(
-                "[FAIL] Porta 1: link indisponivel ou TX cheio"
-            );
-
+            $error("[FAIL] Porta 1: link indisponivel ou TX cheio");
         end else begin
-
             codec1_tx_wdata = word;
             codec1_tx_wr = 1'b1;
-
             @(negedge clk_sys);
-
             codec1_tx_wr = 1'b0;
-
         end
 
     endtask
 
-    // ====================================================
-    // Monitor RX do codec da porta 1
-    // ====================================================
-
-    initial forever begin
-
-        @(negedge clk_sys);
-
-        codec1_rx_rd = 1'b0;
-
-        if (rst_sys_n && codec1_rx_valid) begin
-
-            $display(
-                "[RX CODEC 1] Porta 1 recebeu: %03h",
-                codec1_rx_data
-            );
-
-            codec1_rx_rd = 1'b1;
-
+    // Tarefas RMAP
+    function automatic logic [7:0] calc_crc8(input logic [7:0] seed, input logic [7:0] data);
+        logic [7:0] c;
+        begin
+            c = seed ^ data;
+            for (integer j = 0;j < 8;j = j + 1) begin
+                if (c[7])
+                    c = (c << 1) ^ 8'h07;
+                else
+                    c = c << 1;
+            end
+            return c;
         end
+    endfunction
+    
 
-    end
-
-    // ====================================================
-    // Monitor RX do codec conectado a porta 4
-    // ====================================================
-
-    initial forever begin
-
-        @(negedge clk_sys);
-
-        monitor_rx_rd = 1'b0;
-
-        if (rst_sys_n && monitor_rx_valid) begin
-
-            if (monitor_rx_count < MONITOR_BUFFER_SIZE) begin
-
-                // Armazena a palavra recebida
-                monitor_rx_buffer[monitor_rx_count] =
-                    monitor_rx_data;
-
-                $display(
-                    "[RX MONITOR PORTA 4] Buffer[%0d] = %03h",
-                    monitor_rx_count,
-                    monitor_rx_data
-                );
-
-                monitor_rx_count++;
-
+    logic [7:0] source_path_base;
+    logic [7:0] source_path_base_reply; 
+    task automatic send_header(
+        input  logic [7:0] instruction,
+        input  logic [15:0] transaction_id,
+        input  logic [31:0] address,
+        input  logic [23:0] data_length,
+        output logic [7:0] header_crc,
+        input logic [7:0]  destination_key, // Corrigido de 'estination_key'
+        input logic [4:0] type_erro
+    );
+        logic [7:0] b;
+        begin
+            @(negedge clk_sys);
+            header_crc = 8'h00;
+            b = 8'h00; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            
+            if (type_erro == RMAP_ERR_INVALID_DESTINATION_LOGICAL_ADDRESS) begin
+                b = 8'hFF; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
             end else begin
-
-                $error(
-                    "[RX MONITOR PORTA 4] Buffer cheio!"
-                );
-
+                b = 8'hFE; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
             end
+            
+            b = 8'h01; 
+            if (type_erro == RMAP_ERR_UNSUPPORTED_PROTOCOL) b = 8'hFF; // Injeta erro
+            send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            
+            b = instruction; 
+            if (type_erro == RMAP_ERR_UNUSED_CMD_PKT) b = 8'h3D; // Injeta erro (Packet Type/Command inválido)
+            send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            
+            b = destination_key; 
+            if (type_erro == RMAP_ERR_INVALID_DEST_KEY) b = ~destination_key; // Injeta erro (Key invertida)
+            send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            
+            // TODO não está parametrizado para construir caminho, está fixo apenas para a porta 1
+            b = 8'h00; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            b = 8'h00; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            b = 8'h00; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            b = 8'h01; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
 
-            // Solicita leitura da FIFO RX
-            monitor_rx_rd = 1'b1;
+            b = 8'h20; // TODO prestar atenção nisso, pq isso muda  o roteamento 
+            if (type_erro == RMAP_ERR_SRC_LOGICAL_ADDR) b = 8'h1F; // Injeta erro (Valor fora do range 20h-FFh)
+            send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
 
+            b = transaction_id[15:8];
+            send_port1_word({1'b0, b});
+            header_crc = calc_crc8(header_crc, b);
+
+            b = transaction_id[7:0];
+            send_port1_word({1'b0, b});
+            header_crc = calc_crc8(header_crc, b);
+
+            b = 8'h00; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);// Extended address
+
+            b = address[31:24]; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            b = address[23:16]; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            b = address[15:8]; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+            b = address[7:0]; send_port1_word({1'b0, b}); header_crc = calc_crc8(header_crc, b);
+
+            b = data_length[23:16];
+            send_port1_word({1'b0, b});
+            header_crc = calc_crc8(header_crc, b);
+
+            b = data_length[15:8];
+            send_port1_word({1'b0, b});
+            header_crc = calc_crc8(header_crc, b);
+
+            b = data_length[7:0];
+            if (type_erro == RMAP_ERR_INVALID_DATA_LENGH) b = b + 8'h01;
+            send_port1_word({1'b0, b});
+            header_crc = calc_crc8(header_crc, b);
+
+            b = header_crc;
+            if (type_erro == RMAP_ERR_INVALID_HEADER_CRC) b = ~header_crc; // Injeta erro (CRC invertido)
+            send_port1_word({1'b0, b});
+
+            if (type_erro == RMAP_ERR_EARLY_EOP) send_port1_word(spw_pkg::CONST_EOP);
+            if (type_erro == RMAP_ERR_EARLY_EEP) send_port1_word(spw_pkg::CONST_EEP); // EEP logo depois do CRC do cabeçalho
+            
         end
+    endtask
 
-    end
+    task automatic test_write_reg(input logic [31:0] address, input logic [31:0] value, input logic [15:0] transaction_id, logic [7:0] expected_status, input logic [7:0] destination_key, input logic [4:0] type_erro);
+        logic [7:0] header_crc;
+        logic [7:0] data_crc;
+        logic [7:0] b;
+        logic [7:0] command_write;
+        begin
 
-    // ====================================================
-    // Monitoramento de status do DUT
-    // ====================================================
+            // o 01 ao final é para colocar que o caminho até o roteador tem até 4 saltos, mas 
+            // os 3 primeiros serão zero
+            command_write = 8'b01_1110_01;
 
-    int mon_cycles;
-    int mon_unknown;
+            send_header(command_write, transaction_id, address, 24'd4, header_crc, destination_key, type_erro);
 
-    initial begin
-        mon_cycles = 0;
-        mon_unknown = 0;
-    end
+            data_crc = 8'h00;
+            b = value[31:24]; send_port1_word({1'b0, b});data_crc = calc_crc8(data_crc, b);
+            b = value[23:16]; send_port1_word({1'b0, b});data_crc = calc_crc8(data_crc, b);
+            b = value[15:8]; send_port1_word({1'b0, b});data_crc = calc_crc8(data_crc, b);
+            b = value[7:0]; send_port1_word({1'b0, b});data_crc = calc_crc8(data_crc, b);
+            
+            // Injeção do erro de Data CRC
+            b = data_crc;
+            if (type_erro == RMAP_ERR_INVALID_DATA_CRC) begin
+                b = ~data_crc; // Inverte o CRC calculado para forçar a falha no DUT
+            end
+            send_port1_word({1'b0, b});
+            send_port1_word(spw_pkg::CONST_EOP);
+            
+        end
+    endtask
 
+
+    // Monitor RX do codec da porta 1, basicamente as respostas da porta zero ao comandos
     initial forever begin
-
         @(negedge clk_sys);
-
-        if (rst_sys_n && rst_tx_n) begin
-
-            if ($isunknown(link_error_o) ||
-                $isunknown(err_route_o) ||
-                $isunknown(link_state_o)) begin
-
-                mon_unknown++;
-
+        codec1_rx_rd = 1'b0;
+        if (rst_sys_n && codec1_rx_valid) begin
+            if (codec1_rx_count < CODEC_1_BUFFER_SIZE) begin
+                codec1_rx_buffer[codec1_rx_count] = codec1_rx_data;
+                $display("[RX CODEC 1] Buffer[%0d] = %03h", codec1_rx_count, codec1_rx_data);
+                codec1_rx_count++;
+            end else begin
+                $error("[RX CODEC 1] Buffer cheio!");
             end
-
-            mon_cycles++;
+            codec1_rx_rd = 1'b1; // Solicita leitura da FIFO RX
 
         end
 
     end
 
-    // ====================================================
-    // Exibicao do buffer da porta 4
-    // ====================================================
+    // Monitor RX do codec conectado a porta 4, basicamente o nosso teste de envio de dados que entra pela porta 1
+    initial forever begin
+        @(negedge clk_sys);
+        monitor_rx_rd = 1'b0;
+        if (rst_sys_n && monitor_rx_valid) begin
+            if (monitor_rx_count < MONITOR_BUFFER_SIZE) begin
+                monitor_rx_buffer[monitor_rx_count] = monitor_rx_data;
+                $display("[RX MONITOR PORTA 4] Buffer[%0d] = %03h", monitor_rx_count, monitor_rx_data);
+                monitor_rx_count++;
+            end else begin
+                $error("[RX MONITOR PORTA 4] Buffer cheio!");
+            end
+            monitor_rx_rd = 1'b1; // Solicita leitura da FIFO RX
+        end
+    end
 
+
+    // Exibicao do buffer da porta 1
+    task print_codec_1_buffer;
+
+        $display("");
+        $display("============================================");
+        $display(" BUFFER RX DO CODEC MONITOR - PORTA 1");
+        $display("============================================");
+
+        $display(
+            "Total de palavras armazenadas: %0d",
+            codec1_rx_count
+        );
+
+        for (int i = 0; i < codec1_rx_count; i++) begin
+            $display("BUFFER[%0d] = %03h", i, codec1_rx_buffer[i]);
+        end
+
+        $display("============================================");
+        $display("");
+
+    endtask
+
+    // Exibicao do buffer da porta 4, por onde sai os dados desse teste
     task print_monitor_buffer;
 
         $display("");
@@ -450,19 +506,10 @@ module tb_sw_top;
         $display(" BUFFER RX DO CODEC MONITOR - PORTA 4");
         $display("============================================");
 
-        $display(
-            "Total de palavras armazenadas: %0d",
-            monitor_rx_count
-        );
+        $display("Total de palavras armazenadas: %0d", monitor_rx_count);
 
         for (int i = 0; i < monitor_rx_count; i++) begin
-
-            $display(
-                "BUFFER[%0d] = %03h",
-                i,
-                monitor_rx_buffer[i]
-            );
-
+            $display("BUFFER[%0d] = %03h", i, monitor_rx_buffer[i]);
         end
 
         $display("============================================");
@@ -470,19 +517,18 @@ module tb_sw_top;
 
     endtask
 
-    // ====================================================
-    // Inicializacao e simulacao
-    // ====================================================
+
+    logic [7:0] destination_key;
+    logic [7:0] status;
+    logic [4:0] type_erro;
+
 
     initial begin
 
         $dumpfile("waves/tb_spw_top.vcd");
         $dumpvars(0, tb_sw_top);
 
-        // ------------------------------------------------
         // Inicializacao
-        // ------------------------------------------------
-
         rst_sys_n = 1'b0;
         rst_tx_n  = 1'b0;
 
@@ -499,7 +545,8 @@ module tb_sw_top;
 
         codec1_tx_wr    = 1'b0;
         codec1_tx_wdata = '0;
-        codec1_rx_rd    = 1'b0;
+
+        codec1_rx_count = 0;
 
         // Codec monitor - porta 4
         monitor_link_start   = 1'b0;
@@ -514,11 +561,8 @@ module tb_sw_top;
         rst_sys_n = 1'b1;
         rst_tx_n  = 1'b1;
 
-        // ------------------------------------------------
         // Inicializacao dos links
-        // ------------------------------------------------
-
-        codec1_link_start = 1'b1;
+        codec1_link_start  = 1'b1;
         monitor_link_start = 1'b1;
 
         link_start_i[1] = 1'b1;
@@ -526,19 +570,13 @@ module tb_sw_top;
         link_start_i[3] = 1'b1;
         link_start_i[4] = 1'b1;
 
-        // ------------------------------------------------
         // Aguarda inicializacao do codec 1
-        // ------------------------------------------------
-
         begin
-
             repeat (5000) begin
-
                 if (codec1_link_run === 1'b1)
                     break;
 
                 @(posedge clk_sys);
-
             end
 
             pass_fail(
@@ -549,22 +587,15 @@ module tb_sw_top;
                     codec1_link_run
                 )
             );
-
         end
 
-        // ------------------------------------------------
         // Aguarda inicializacao do codec monitor
-        // ------------------------------------------------
-
         begin
-
             repeat (5000) begin
-
                 if (monitor_link_run === 1'b1)
                     break;
 
                 @(posedge clk_sys);
-
             end
 
             pass_fail(
@@ -575,24 +606,20 @@ module tb_sw_top;
                     monitor_link_run
                 )
             );
-
         end
 
         @(posedge clk_sys);
 
-        codec1_link_start = 1'b0;
+        codec1_link_start  = 1'b0;
         monitor_link_start = 1'b0;
 
-        // ------------------------------------------------
         // Injecao de dados pela porta 1
-        // ------------------------------------------------
-
         $display("--------------------------------------------");
         $display("INJECAO DE DADOS PELA PORTA 1");
         $display("--------------------------------------------");
 
-        send_port1_word(9'h002);
-        send_port1_word(9'h004);
+        send_port1_word(9'h002); // rotea pela porta 02
+        send_port1_word(9'h004); // rotea pela porta 04
         send_port1_word(9'h000);
         send_port1_word(9'h001);
         send_port1_word(9'h002);
@@ -601,19 +628,46 @@ module tb_sw_top;
         send_port1_word(9'h005);
         send_port1_word(spw_pkg::CONST_EOP);
 
-        // Aguarda processamento e recebimento na porta 4
         tick(500);
 
-        // ------------------------------------------------
-        // Exibe buffer recebido pela porta 4
-        // ------------------------------------------------
+        // Configuracao do dispositivo 32 para a porta 1
+        type_erro       = RMAP_ERR_NONE;
+        destination_key = 8'hAA;
+        status          = 8'h00;
 
+        // 032 = 0x20, deslocado 2 bits para a esquerda para endereçar por byte
+        test_write_reg(32'h00000080, 32'h00000009, 16'h0001, status, destination_key, type_erro);
+
+        tick(5000);
+
+        // Configuracao do dispositivo 16 para a porta 2
+        type_erro       = RMAP_ERR_NONE;
+        destination_key = 8'hAA;
+        status          = 8'h00;
+
+        // 016 = 0x10, deslocado 2 bits para a esquerda para endereçar por byte
+        test_write_reg(32'h00000040, 32'h0000000A, 16'h0001, status, destination_key, type_erro);
+
+        tick(5000);
+
+        // Nova injecao utilizando alias
+        send_port1_word(9'h010); // rotea pela porta 02 usando o "alias"
+        send_port1_word(9'h004); // rotea pela porta 04
+        send_port1_word(9'h000);
+        send_port1_word(9'h001);
+        send_port1_word(9'h002);
+        send_port1_word(9'h003);
+        send_port1_word(9'h004);
+        send_port1_word(9'h005);
+        send_port1_word(spw_pkg::CONST_EOP);
+
+        tick(500);
+
+        // Exibicao dos buffers recebidos
         print_monitor_buffer();
+        print_codec_1_buffer();
 
-        // ------------------------------------------------
         // Resumo
-        // ------------------------------------------------
-
         $display("--------------------------------------------");
 
         $display(
@@ -627,16 +681,6 @@ module tb_sw_top;
             monitor_rx_count
         );
 
-        $display(
-            "Ciclos monitorados: %0d",
-            mon_cycles
-        );
-
-        $display(
-            "Ciclos com status desconhecido: %0d",
-            mon_unknown
-        );
-
         if (n_fail == 0)
             $display("*** PASS ***");
         else
@@ -646,19 +690,10 @@ module tb_sw_top;
 
     end
 
-    // ====================================================
     // Timeout global
-    // ====================================================
-
     initial begin
-
         #5000000;
-
-        $fatal(
-            1,
-            "Timeout global da simulacao"
-        );
-
+        $fatal(1, "Timeout global da simulacao");
     end
 
 endmodule
