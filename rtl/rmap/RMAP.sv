@@ -11,12 +11,12 @@ module RMAP (
     output logic [8:0] tx_data,
     output logic tx_valid,
 
+    output logic [8:0] reg_bank_addr,
+
     output logic [31:0] reg_bank_w_data,
-    output logic [8:0] reg_bank_w_addr,
     output logic reg_bank_w_en,
 
     input logic [31:0] reg_bank_r_data,
-    output logic [8:0] reg_bank_r_addr,
     output logic reg_bank_r_en,
 
     input logic tx_fifo_full,
@@ -191,13 +191,12 @@ module RMAP (
         next_state = state;
         rx_crc_data_in = rx_data_reg[7:0];
         reg_bank_w_en = 1'b0;
-        reg_bank_w_addr = 9'h0;
         reg_bank_w_data = 32'h0;
         rx_error_code = '0;
         tx_data = '0; // default
         tx_reg_bank_r_en = 1'b0; // default
         reg_bank_r_en = 1'b0; // default
-        reg_bank_r_addr = tx_reg_bank_r_addr;
+        reg_bank_addr = tx_reg_bank_r_addr;
         rx_crc_valid = rx_valid_reg;
         busy = 1'b0;
         tx_valid = 1'b0;
@@ -218,7 +217,7 @@ module RMAP (
                     if (cnt_rst == REG_END_ADDR) begin
                         next_state = RX_IDLE;
                     end
-                    reg_bank_w_addr = cnt_rst;
+                    reg_bank_addr = cnt_rst;
                     reg_bank_w_en = 1'b1;
                     case (cnt_rst)
                         REG_BASE_ADDR + 9'd0: reg_bank_w_data = NETWORK_DISCOVERY_REGISTER;
@@ -281,7 +280,7 @@ module RMAP (
                     rx_error_code = 4'h7;
                 end else if (rx_valid_reg) begin
                     if (rx_data_reg[7:6] != 2'b01) begin
-                        reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                        reg_bank_addr = ADDR_DESTINATION_KEY;
                         reg_bank_r_en = 1'b1;
                         next_state = RX_DESTINATION_KEY;
                         rx_error_detect = 1'b1;
@@ -291,12 +290,12 @@ module RMAP (
                             CMD_READ_SINGLE, 
                             CMD_READ_INC, 
                             CMD_READ_MODIFY_WRITE: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                             end
                             CMD_WRITE: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                                 if (rx_data_reg[1:0] != 2'b01) begin
@@ -306,7 +305,7 @@ module RMAP (
                             end
 
                             4'b1000, 4'b1001, 4'b1010, 4'b1011, 4'b1100, 4'b1101, 4'b1111: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                                 rx_error_detect = 1'b1;
@@ -314,7 +313,7 @@ module RMAP (
                             end
 
                             default: begin
-                                reg_bank_r_addr = ADDR_DESTINATION_KEY;
+                                reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
                                 rx_error_detect = 1'b1;
@@ -589,7 +588,7 @@ module RMAP (
                             // TODO movi para cá a parte de escrita na tabela, pq isso pode causa erros se os endereços não existirem
                             // analisar se seria necessário fazer o mesmo para o RMW
                             if (rx_reg_command == CMD_WRITE) begin
-                                reg_bank_w_addr = rx_target_addr[10:2];
+                                reg_bank_addr = rx_target_addr[10:2];
                                 reg_bank_w_en = 1'b1;
                                 reg_bank_w_data = rx_data_write;
                             end 
@@ -767,7 +766,7 @@ module RMAP (
                     tx_valid = 1'b1;
                     case (tx_cnt_data_byte) 
                         2'b00: begin
-                            reg_bank_w_addr = tx_reg_bank_r_addr;
+                            reg_bank_addr = tx_reg_bank_r_addr;
                             reg_bank_w_en = 1'b1;
                             reg_bank_w_data = (rx_mask_write & rx_data_write) | ((~rx_mask_write) & reg_bank_r_data);
 
