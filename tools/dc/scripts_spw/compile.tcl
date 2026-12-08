@@ -43,7 +43,7 @@ check_design                      > $REPORTS_DIR/2_post_compile_check_design.rpt
 
 # Opt
 #compile_ultra -scan -incremental
-compile_ultra -incremental
+compile_ultra -incremental -no_autoungroup
 
 # DFT II
 #dft_drc                                        > $REPORTS_DIR/DFT_drc.rpt

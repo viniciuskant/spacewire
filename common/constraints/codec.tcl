@@ -54,7 +54,7 @@ namespace eval spw_codec {
         set rx_cdc ${pfx}u_rx/u_cdc
         cdc::each gray     sync_gray   $rx_cdc $T_RX_CLK $T_SYS_CLK
         cdc::each sync_2ff sync_2ff    $rx_cdc $T_RX_CLK $T_SYS_CLK
-        cdc::each afifo    async_afifo $rx_cdc $T_RX_CLK $T_SYS_CLK $sys_clk
+        cdc::each afifo    async_fifo $rx_cdc $T_RX_CLK $T_SYS_CLK $sys_clk
 
         # CDC: System -> TX
         set tx_cdc ${pfx}u_tx/u_cdc
