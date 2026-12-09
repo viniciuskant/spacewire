@@ -443,6 +443,24 @@ module tb_sw_top;
         end
     endtask
 
+    // READ SINGLE de uma palavra: resposta pelo lógico 32 no codec 1, dado nos bytes 12--15
+    task automatic read_word(input logic [31:0] address, input logic [15:0] transaction_id,
+                             output logic [31:0] data, output logic ok);
+        logic [7:0] header_crc;
+        int base;
+        begin
+            base = codec1_rx_count;
+            // 01 = comando, 0010 = read single, 01 = caminho de resposta com até 4 bytes
+            send_header(8'b01_0010_01, transaction_id, address, 24'd4, header_crc, 8'hAA, RMAP_ERR_NONE);
+            send_port1_word(spw_pkg::CONST_EOP);
+            for (int t = 0; t < 5000 && codec1_rx_count < base + 18; t++) tick();
+            ok   = codec1_rx_count == base + 18 && codec1_rx_buffer[base + 3] == 9'h000 &&
+                   codec1_rx_buffer[base + 17] == spw_pkg::CONST_EOP;
+            data = {codec1_rx_buffer[base + 12][7:0], codec1_rx_buffer[base + 13][7:0],
+                    codec1_rx_buffer[base + 14][7:0], codec1_rx_buffer[base + 15][7:0]};
+        end
+    endtask
+
     // Monitor RX do codec da porta 1, basicamente as respostas da porta zero ao comandos
     initial forever begin
         @(negedge clk_sys);
@@ -692,6 +710,36 @@ module tb_sw_top;
             err_route_seen == '0,
             $sformatf("%0d palavras novas no codec 1 (esperado 535), erro de rota=%b",
                       codec1_rx_count - rx_before, err_route_seen));
+
+        // RUN_DIV não muda com o link em Run (o valor cruza para clk_tx sem sincronizar)
+        begin
+            logic [31:0] w;
+            logic        rd_ok;
+
+            // porta 4 em Run: escreve RUN_DIV = 9 (start, auto), tem que ficar 19
+            test_write_reg(32'h00000010, 32'h00000096, 16'h0020, status, destination_key, type_erro);
+            tick(2000);
+            read_word(32'h00000010, 16'h0021, w, rd_ok);
+            pass_fail("RUN_DIV ignorado em Run", rd_ok && w[10:4] == 7'd19 && w[18:16] == 3'd5,
+                $sformatf("ok=%b palavra=%08h (RUN_DIV=%0d, estado=%0d)", rd_ok, w, w[10:4], w[18:16]));
+
+            // LINK_DISABLE e depois RUN_DIV = 9 com o link fora de Run: aceito
+            test_write_reg(32'h00000010, 32'h00000137, 16'h0022, status, destination_key, type_erro);
+            tick(2000);
+            test_write_reg(32'h00000010, 32'h00000097, 16'h0023, status, destination_key, type_erro);
+            tick(2000);
+            read_word(32'h00000010, 16'h0024, w, rd_ok);
+            pass_fail("RUN_DIV aceito fora de Run", rd_ok && w[15:0] == 16'h0097 && w[18:16] != 3'd5,
+                $sformatf("ok=%b palavra=%08h (RUN_DIV=%0d, estado=%0d)", rd_ok, w, w[10:4], w[18:16]));
+
+            // volta para 10 Mb/s e religa: o monitor responde com auto_start (passa por
+            // Started ao receber o NULL do roteador, [SpW] 5.5.7.4 b.7)
+            monitor_auto_start = 1'b1;
+            test_write_reg(32'h00000010, 32'h00000136, 16'h0025, status, destination_key, type_erro);
+            for (int t = 0; t < 5000 && monitor_link_run !== 1'b1; t++) tick();
+            pass_fail("Porta 4 volta a Run", monitor_link_run === 1'b1,
+                $sformatf("monitor_link_run=%b", monitor_link_run));
+        end
 
         // Exibicao dos buffers recebidos
         print_monitor_buffer();

@@ -71,11 +71,13 @@ localparam LINK_STATE_E = 18;
 localparam LINK_ERR = 19;
 localparam ERR_CLR = 20;
 
+localparam logic [2:0] LINK_ST_RUN = 3'd5; // spw_pkg::LINK_ST_RUN
+
 // port register memory layout:
 // 0     = LINK_DISABLE - RW
 // 1     = LINK_START   - RW
 // 2     = AUTO_START   - RW
-// 10:4  = RUN_DIV      - RW
+// 10:4  = RUN_DIV      - RW (write ignored while the link is in Run)
 // 18:16 = LINK_STATE   - R
 // 19    = LINK_ERR     - R (sticky)
 // 20    = ERR_CLR      - W (1 clears LINK_ERR, reads 0)
@@ -119,7 +121,10 @@ always_ff @(posedge clk or negedge rstn) begin
                 disables[i] <= rmap_wdata[LINK_DISABLE];
                 starts[i] <= rmap_wdata[LINK_START];
                 autostarts[i] <= rmap_wdata[AUTO_START];
-                run_divs[i] <= rmap_wdata[RUN_DIV_E:RUN_DIV_S];
+                // run_div crosses into clk_tx unsynchronized (false path): it must
+                // not change while the TX counter uses it, which is only in Run.
+                if (link_state[i] != LINK_ST_RUN)
+                    run_divs[i] <= rmap_wdata[RUN_DIV_E:RUN_DIV_S];
             end
         end
 

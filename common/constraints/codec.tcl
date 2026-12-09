@@ -54,7 +54,7 @@ namespace eval spw_codec {
         set rx_cdc ${pfx}u_rx/u_cdc
         cdc::each gray     sync_gray   $rx_cdc $T_RX_CLK $T_SYS_CLK
         cdc::each sync_2ff sync_2ff    $rx_cdc $T_RX_CLK $T_SYS_CLK
-        cdc::each afifo    async_afifo $rx_cdc $T_RX_CLK $T_SYS_CLK $sys_clk
+        cdc::each afifo    async_fifo $rx_cdc $T_RX_CLK $T_SYS_CLK $sys_clk
 
         # CDC: System -> TX
         set tx_cdc ${pfx}u_tx/u_cdc
@@ -82,7 +82,8 @@ namespace eval spw_codec {
             set_driving_cell -lib_cell BUFJIX1 [get_ports [list $din_port $sin_port]]
             set_load 0.01 [all_outputs]
 
-            # run_div only changes when the link is down, so we don't synchronize it.
+            # run_div can't change in Run (mem_router ignores the write) and is only
+            # used in Run, so it is stable whenever clk_tx samples it: not synchronized.
             set_false_path -from [get_ports i_run_div*]
 
             # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
@@ -91,7 +92,8 @@ namespace eval spw_codec {
 
         } else {
 
-            # run_div only changes when the link is down, so we don't synchronize it.
+            # run_div can't change in Run (mem_router ignores the write) and is only
+            # used in Run, so it is stable whenever clk_tx samples it: not synchronized.
             set_false_path -through [get_pins ${pfx}i_run_div*]
 
             # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
