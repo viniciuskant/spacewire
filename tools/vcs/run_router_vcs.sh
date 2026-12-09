@@ -27,7 +27,7 @@ fi
 #Trava a semente, conferir router depois
 SEED=${SEED:-2} 
 
-TESTS="${*:-lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero}"
+TESTS="${*:-codec_link lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero}"
 
 # Todo RTL do roteador + modelo funcional da SRAM do mem_router
 SRAM="$REPO"/sg13g2_sram/verilog
@@ -53,9 +53,9 @@ for t in $TESTS; do
     fi
 
     # FUNCTIONAL: modelo da SRAM sem os atrasos do specify
-    # SYNTHESIS no sw_top: o rx_ds_fe usa células da biblioteca fora de síntese (igual ao run_tests.sh)
+    # SYNTHESIS com codec (sw_top, codec_link): o rx_ds_fe usa células da biblioteca fora de síntese (igual ao run_tests.sh)
     DEFS="+define+FUNCTIONAL"
-    [ "$t" = "sw_top" ] && DEFS="$DEFS +define+SYNTHESIS"
+    case "$t" in sw_top|codec_link) DEFS="$DEFS +define+SYNTHESIS" ;; esac
 
     if ! vcs -full64 -sverilog -timescale=1ns/1ps $DBG $DEFS "${RTL[@]}" "$tb" -top "tb_$t" -l comp.log > /dev/null 2>&1; then
         echo "$t: FAIL na compilacao (veja $W/comp.log)"; falhas=$((falhas+1)); continue

@@ -68,6 +68,8 @@ module codec #(
     wire txbuf_pop, txbuf_empty;
     wire [8:0] txbuf_rdata;
 
+    wire sent_null, sent_fct;
+
 
     state_machine u_fsm (
         .i_sys_clk(i_sys_clk),
@@ -87,6 +89,8 @@ module codec #(
         .i_disconnect(rx_disconnect),
         .i_rx_credit_err(rx_credit_err),
         .i_tx_credit_err(tx_credit_err),
+        .i_tx_sent_null(sent_null),
+        .i_tx_sent_fct(sent_fct),
         .o_tx_enable(fsm_tx_enable),
         .o_rx_enable(fsm_rx_enable),
         .o_fct_allowed(fsm_fct_allowed),
@@ -194,6 +198,8 @@ module codec #(
         .i_fct_due(tx_fct_due),
         .o_nchar_accept(tx_nchar_accept),
         .o_fct_accept(tx_fct_accept),
+        .o_sent_null(sent_null),
+        .o_sent_fct(sent_fct),
         .o_D(o_D),
         .o_S(o_S)
     );

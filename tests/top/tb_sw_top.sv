@@ -732,13 +732,11 @@ module tb_sw_top;
             pass_fail("RUN_DIV aceito fora de Run", rd_ok && w[15:0] == 16'h0097 && w[18:16] != 3'd5,
                 $sformatf("ok=%b palavra=%08h (RUN_DIV=%0d, estado=%0d)", rd_ok, w, w[10:4], w[18:16]));
 
-            // volta para 10 Mb/s e religa. O monitor também usa link_start: com auto_start ele
-            // passa por Started sem mandar um NULL e o primeiro caractere é um FCT, que o
-            // roteador rejeita (bug do codec, [SpW] 5.5.7.5 b.6)
-            monitor_link_start = 1'b1;
+            // volta para 10 Mb/s e religa: o monitor responde com auto_start (passa por
+            // Started ao receber o NULL do roteador, [SpW] 5.5.7.4 b.7)
+            monitor_auto_start = 1'b1;
             test_write_reg(32'h00000010, 32'h00000136, 16'h0025, status, destination_key, type_erro);
             for (int t = 0; t < 5000 && monitor_link_run !== 1'b1; t++) tick();
-            monitor_link_start = 1'b0;
             pass_fail("Porta 4 volta a Run", monitor_link_run === 1'b1,
                 $sformatf("monitor_link_run=%b", monitor_link_run));
         end

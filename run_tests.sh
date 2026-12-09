@@ -92,6 +92,20 @@ function run_sw_in_ctrl_test {
     ./obj_dir/Vtb_sw_in_ctrl
 }
 
+function run_codec_link_test {
+    echo "Executando teste codec_link"
+    verilator -DSYNTHESIS --top-module tb_codec_link \
+        "${RTL_DIR}/spw_pkg.sv" \
+        "${TESTS_DIR}/codec/tb_codec_link.sv" \
+        "${RTL_DIR}"/common/*.sv \
+        "${RTL_DIR}"/codec/*.sv \
+        "${RTL_DIR}"/codec/rx/*.sv \
+        "${RTL_DIR}"/codec/tx/*.sv \
+        -Wno-TIMESCALEMOD \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_codec_link
+}
+
 function run_lookup_arb_test {
     echo "Executando teste lookup_arb"
     verilator --top-module tb_lookup_arb \
@@ -168,7 +182,8 @@ function run_coded_port_zero_test {
 }
 
 ROUTER_TESTS="lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero"
-ALL_TESTS="${ROUTER_TESTS}"
+CODEC_TESTS="codec_link"
+ALL_TESTS="${CODEC_TESTS} ${ROUTER_TESTS}"
 
 # Roda cada teste da lista em outro processo (bash "$0" <teste>), com log em logs/<teste>.log.
 # PASS = codigo de saida 0 e nenhum "%Error" no log. Um FAIL nao interrompe os demais.
@@ -218,6 +233,9 @@ function run_suite {
 
 
 case "${nome_do_teste}" in
+    codec_link)
+        run_codec_link_test
+        ;;
     lookup_arb)
         run_lookup_arb_test
         ;;

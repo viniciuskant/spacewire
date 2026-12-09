@@ -10,12 +10,14 @@ module tx(
     // run rate
     input [6:0] i_clk_div,
 
-    // From the FSM
+    // FSM interface
     input i_tx_enable,
     input i_left_run,
     input i_link_connecting,
     input i_link_run,
     input i_use_run_rate,
+    output o_sent_null,
+    output o_sent_fct,
 
     // FIFO interface
     input i_fifo_empty,
@@ -76,6 +78,9 @@ module tx(
     wire [2:0] sys_payload_type;
     wire [7:0] sys_payload;
     tx_selector u_sel (
+        .i_sys_clk(i_sys_clk),
+        .i_sys_rstn(i_sys_rstn),
+        .i_tx_enable(i_tx_enable),
         .i_link_connecting(i_link_connecting),
         .i_link_run(i_link_run),
         .i_fct_due(i_fct_due),
@@ -90,7 +95,9 @@ module tx(
         .o_wr_payload(sys_payload),
         .o_fct_accept(o_fct_accept),
         .o_tc_accept(tc_accept),
-        .o_nchar_accept(sel_nchar_accept)
+        .o_nchar_accept(sel_nchar_accept),
+        .o_sent_null(o_sent_null),
+        .o_sent_fct(o_sent_fct)
     );
     assign o_nchar_accept = sel_nchar_accept;
 
