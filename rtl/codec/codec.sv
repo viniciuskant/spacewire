@@ -34,7 +34,7 @@ module codec #(
     input  logic        i_link_start,
     input  logic        i_auto_start,
     input  logic        i_link_disable,
-    input  logic [6:0]  i_run_div,          // run-rate divider; change only while the link is down
+    input  logic [6:0]  i_run_div,          // run-rate divider; must not change in Run (not synchronized)
 
     // ---------------- status ----------------
     output e_link_state o_link_state,       // state machine state
