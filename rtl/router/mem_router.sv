@@ -7,7 +7,8 @@
 //   0x020--0x0FE  route table: word a = output port for logical address a (SRAM rows 0x20--0xFE)
 //                 only 1--N is stored; any other value is stored as 0 (= no route)
 //   0x0FF         reads 0, writes ignored
-//   0x100--0x109  router control registers (SRAM rows 0x00--0x09)
+//   0x100--0x109  router control registers (SRAM rows 0x00--0x09), except:
+//   0x107         TIME_CODE_ENABLE: [0] TC_EN, in a flip-flop (reset 1), drives the time-code unit
 //
 // SRAM: IHP RM_IHPSG13_2P_256x32 (2 independent ports, 1-cycle read, DOUT holds until next read)
 //   port A = RMAP (read/write), port B = lookup (read only)
@@ -36,7 +37,10 @@ module mem_router #(parameter N_PORTS=4) (
     output [N_PORTS:1] link_disable,
     output [N_PORTS:1] link_start,
     output [N_PORTS:1] link_autostart,
-    output [N_PORTS:1][6:0] link_run_div
+    output [N_PORTS:1][6:0] link_run_div,
+
+    // router controls
+    output tc_en
 );
 localparam int PW = $clog2(N_PORTS + 1);
 // since SRAM rows 0-31 are empty (port control registers are in flip-flop memory),
@@ -46,7 +50,9 @@ wire is_router_ctl = rmap_addr[8];
 
 wire in_port = (rmap_addr >= 9'd1) && (rmap_addr <= 9'(N_PORTS));
 wire in_table = (rmap_addr >= 9'h020) && (rmap_addr <= 9'h0FE);
-wire in_cfg = (rmap_addr >= 9'h100) && (rmap_addr <= 9'h109);
+wire in_tc_en = (rmap_addr == 9'h107);
+// TC_EN lives in a flip-flop, so 0x107 is not an SRAM register
+wire in_cfg = (rmap_addr >= 9'h100) && (rmap_addr <= 9'h109) && !in_tc_en;
 wire [PW-1:0] port_index = in_port ? rmap_addr[PW-1:0] : PW'(1);
 
 // port control lives in flip-flops, so the SRAM is only accessed for the
@@ -73,6 +79,8 @@ localparam ERR_CLR = 20;
 
 localparam logic [2:0] LINK_ST_RUN = 3'd5; // spw_pkg::LINK_ST_RUN
 
+localparam TC_EN = 0;
+
 // port register memory layout:
 // 0     = LINK_DISABLE - RW
 // 1     = LINK_START   - RW
@@ -93,6 +101,9 @@ assign link_start = starts;
 assign link_autostart = autostarts;
 assign link_run_div = run_divs;
 
+logic tc_en_r;
+assign tc_en = tc_en_r;
+
 logic [N_PORTS:1][31:0] port_word;
 always_comb begin
     port_word = '0;
@@ -109,6 +120,7 @@ end
 always_ff @(posedge clk or negedge rstn) begin
     if (!rstn) begin
         errs <= '0;
+        tc_en_r <= 1'b1;
         disables <= '0;
         starts <= '1;
         autostarts <= '1;
@@ -116,6 +128,9 @@ always_ff @(posedge clk or negedge rstn) begin
             run_divs[i] <= 7'd19; // 10Mb/s
         end
     end else begin
+        if (rmap_wen && in_tc_en)
+            tc_en_r <= rmap_wdata[TC_EN];
+
         for (int i = 1; i <= N_PORTS; ++i) begin
             if (rmap_wen && in_port && (port_index == PW'(i))) begin
                 disables[i] <= rmap_wdata[LINK_DISABLE];
@@ -138,29 +153,29 @@ always_ff @(posedge clk or negedge rstn) begin
     end
 end
 
-// RMAP read: the SRAM output and the port word are both registered at the
-// rmap_ren edge, so rmap_rdata holds until the next read.
+// RMAP read: the SRAM output and the flip-flop registers (port words, TC_EN) are
+// both registered at the rmap_ren edge, so rmap_rdata holds until the next read.
 localparam logic [1:0] SEL_ZERO = 2'd0;
-localparam logic [1:0] SEL_PORT = 2'd1;
+localparam logic [1:0] SEL_FF = 2'd1;
 localparam logic [1:0] SEL_SRAM = 2'd2;
 
 logic [1:0] rsel;
-logic [31:0] port_rdata;
+logic [31:0] ff_rdata;
 logic [31:0] a_dout;
 
 always_ff @(posedge clk or negedge rstn) begin
     if (!rstn) begin
         rsel <= SEL_ZERO;
-        port_rdata <= '0;
+        ff_rdata <= '0;
     end else if (rmap_ren) begin
-        rsel <= in_port ? SEL_PORT : (in_table || in_cfg) ? SEL_SRAM : SEL_ZERO;
-        port_rdata <= port_word[port_index];
+        rsel <= (in_port || in_tc_en) ? SEL_FF : (in_table || in_cfg) ? SEL_SRAM : SEL_ZERO;
+        ff_rdata <= in_tc_en ? 32'(tc_en_r) : port_word[port_index];
     end
 end
 
 always_comb begin
     case (rsel)
-        SEL_PORT: rmap_rdata = port_rdata;
+        SEL_FF:   rmap_rdata = ff_rdata;
         SEL_SRAM: rmap_rdata = a_dout;
         default:  rmap_rdata = '0;
     endcase

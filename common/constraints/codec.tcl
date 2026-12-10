@@ -29,6 +29,8 @@ namespace eval spw_codec {
         set tx_cdc ${pfx}u_tx/u_cdc
         cdc::each sync_2ff_impl sync_2ff   $tx_cdc
         cdc::each afifo_impl    async_fifo $tx_cdc
+
+        set_dont_touch [get_cells ${pfx}u_rx/rx_rstn_reg*]
     }
 
     # Codec constraints:
@@ -61,6 +63,18 @@ namespace eval spw_codec {
         cdc::each sync_2ff sync_2ff   $tx_cdc $T_SYS_CLK $T_TX_CLK
         cdc::each afifo    async_fifo $tx_cdc $T_SYS_CLK $T_TX_CLK $tx_clk
 
+        # Line ports: top-level pads in both modes
+        set_driving_cell -lib_cell BUFJIX1 [get_ports [list $din_port $sin_port]]
+
+        # D/S skew: both pads must change within [t_min, t_max] after the clk_tx edge,
+        # so |skew(D,S)| <= t_max - t_min. Placeholders: center the window on the
+        # clk -> pad arrival from report_timing -to the D/S ports.
+        set t_max 2.0   ;# latest clk -> pad arrival (setup side)
+        set t_min 1.5   ;# earliest clk -> pad arrival (hold side)
+        set ds_out [get_ports [list $dout_port $sout_port]]
+        set_output_delay -max [expr {$T_TX_CLK - $t_max}] -clock $tx_clk $ds_out
+        set_output_delay -min [expr {-$t_min}]            -clock $tx_clk $ds_out
+        set_load 0.01 $ds_out
 
         # if the codec is the top level
         if {$codec eq ""} {
@@ -76,10 +90,6 @@ namespace eval spw_codec {
             # Synchronized TX reset arrives from a flop on clk_tx (reset_sync at the top)
             set_input_delay  [expr {0.3 * $T_TX_CLK}]  -clock $tx_clk  [get_ports i_tx_rstn]
 
-            # Line outputs: straight from the D/S flops to the pads
-            set_output_delay 1.0 -clock $tx_clk [get_ports [list $dout_port $sout_port]]
-
-            set_driving_cell -lib_cell BUFJIX1 [get_ports [list $din_port $sin_port]]
             set_load 0.01 [all_outputs]
 
             # run_div can't change in Run (mem_router ignores the write) and is only

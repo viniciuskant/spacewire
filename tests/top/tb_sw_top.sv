@@ -129,11 +129,10 @@ module tb_sw_top;
 
     // Controle dos links do DUT: registradores das portas (reset: LINK_START = AUTO_START = 1, RUN_DIV = 19)
 
-    logic tc_en_i;
-
-    logic [N_PORTS:1] link_error_o;
-    logic [N_PORTS:0] err_route_o;
-    logic [N_PORTS:1][2:0] link_state_o;
+    // Status interno do DUT (sem portas de saída: lido pelo RMAP)
+    wire [N_PORTS:1]      link_error_o = dut.link_error;
+    wire [N_PORTS:0]      err_route_o  = dut.err_route;
+    wire [N_PORTS:1][2:0] link_state_o = dut.link_state;
 
     // Instancia do DUT
     sw_top #(
@@ -145,20 +144,13 @@ module tb_sw_top;
         .clk_sys(clk_sys),
         .clk_tx(clk_tx),
 
-        .rst_sys_n(rst_sys_n),
-        .rst_tx_n(rst_tx_n),
+        .rstn(rst_sys_n),   // reset único, sincronizado dentro do sw_top
 
-        .spw_d_i(spw_d_i),
-        .spw_s_i(spw_s_i),
+        .i_D(spw_d_i),
+        .i_S(spw_s_i),
 
-        .spw_d_o(spw_d_o),
-        .spw_s_o(spw_s_o),
-
-        .tc_en_i(tc_en_i),
-
-        .link_error_o(link_error_o),
-        .err_route_o(err_route_o),
-        .link_state_o(link_state_o)
+        .o_D(spw_d_o),
+        .o_S(spw_s_o)
     );
 
     // Codec 1: transmissor externo da porta 1
@@ -555,8 +547,6 @@ module tb_sw_top;
         rst_sys_n = 1'b0;
         rst_tx_n  = 1'b0;
 
-        tc_en_i = 1'b0;
-
         // Codec 1 - porta 1
         codec1_link_start   = 1'b0;
         codec1_auto_start   = 1'b0;
@@ -739,6 +729,28 @@ module tb_sw_top;
             for (int t = 0; t < 5000 && monitor_link_run !== 1'b1; t++) tick();
             pass_fail("Porta 4 volta a Run", monitor_link_run === 1'b1,
                 $sformatf("monitor_link_run=%b", monitor_link_run));
+        end
+
+        // TIME_CODE_ENABLE (0x107, byte 0x41C): reset 1 (a varredura de reset do RMAP não pode
+        // zerar), escrita chega no sw_tc_unit
+        begin
+            logic [31:0] w;
+            logic        rd_ok;
+
+            read_word(32'h0000041C, 16'h0030, w, rd_ok);
+            pass_fail("TC_EN = 1 depois do reset", rd_ok && w == 32'h1 && dut.u_tc.tc_en_i === 1'b1,
+                $sformatf("ok=%b palavra=%08h tc_en_i=%b", rd_ok, w, dut.u_tc.tc_en_i));
+
+            test_write_reg(32'h0000041C, 32'h00000000, 16'h0031, status, destination_key, type_erro);
+            tick(2000);
+            read_word(32'h0000041C, 16'h0032, w, rd_ok);
+            pass_fail("TC_EN = 0 escrito", rd_ok && w == 32'h0 && dut.u_tc.tc_en_i === 1'b0,
+                $sformatf("ok=%b palavra=%08h tc_en_i=%b", rd_ok, w, dut.u_tc.tc_en_i));
+
+            test_write_reg(32'h0000041C, 32'h00000001, 16'h0033, status, destination_key, type_erro);
+            tick(2000);
+            pass_fail("TC_EN = 1 de novo", dut.u_tc.tc_en_i === 1'b1,
+                $sformatf("tc_en_i=%b", dut.u_tc.tc_en_i));
         end
 
         // Exibicao dos buffers recebidos
