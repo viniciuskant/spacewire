@@ -6,7 +6,7 @@ RTL_DIR="${SCRIPT_DIR}/rtl"
 TESTS_DIR="${SCRIPT_DIR}/tests"
 BUILD_DIR="${SCRIPT_DIR}/build"
 WAVES_DIR="${SCRIPT_DIR}/waves"
-SRAM_DIR="${SCRIPT_DIR}/sg13g2_sram/verilog"
+SRAM_DIR="${PROJECT_ROOT}/common/pdk/ihp130/sg13g2_sram/verilog"
 
 VERILATOR_FLAGS="-Wall --assert --language 1800-2017 --timing \
 --trace-structs --binary -Wno-fatal -j 0 \

@@ -13,10 +13,18 @@ waves/
 *.log
 *.err
 
+
+# Locks
+*.lock
+*.lck
+*.cmd
+.history
+*.bak
+*.swp
+
 # Editor / OS
 .vscode/
 .idea/
-*.swp
 .DS_Store
 Thumbs.db
 
@@ -47,4 +55,38 @@ lc_output.txt
 
 *.bk
 
-sg13g2_sram/db/
+# PDK
+common/pdk/ihp130/sg13g2_sram/db/
+common/pdk/ihp130/sg13g2_sram/ndm
+common/pdk/ihp130/sg13g2_sram/gds/
+
+common/pdk/ihp130/ihp_sg13g2_mw/
+common/pdk/ihp130/ihp_sg13g2_mw.wtdSet.script
+common/pdk/ihp130/ihp_sg13g2_tech.tf
+
+# PDK build
+tools/lc/build
+
+# Synopsys DC / LC / Milkyway
+*.svf
+*.ddc
+*.dlib
+*.mwlib
+*.ndm
+*.clf
+*.pvl
+*.sdf
+*.wtdSet.script
+
+# Reports DC
+*.rpt
+*.rep
+timing.rpt
+area.rpt
+power.rpt
+qor.rpt
+
+# tmp dir Milkyway
+stdcell_ws*
+FRAM/
+CEL/

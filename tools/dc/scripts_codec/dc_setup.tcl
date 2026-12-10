@@ -42,7 +42,6 @@ switch -exact $PDK_MACRO {
     }
 }
 
-
 set_app_var compile_seqmap_propagate_high_effort false
 
 # output dir

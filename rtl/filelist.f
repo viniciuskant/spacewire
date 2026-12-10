@@ -42,5 +42,5 @@ top/sw_top.sv
 
 // SRAM IHP (modelo funcional; sem FUNCTIONAL o modelo usa os sinais atrasados do specify)
 +define+FUNCTIONAL
-../sg13g2_sram/verilog/RM_IHPSG13_2P_256x32_c2_bm_bist.v
-../sg13g2_sram/verilog/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v
+../common/pdk/ihp130/sg13g2_sram/verilog/RM_IHPSG13_2P_256x32_c2_bm_bist.v
+../common/pdk/ihp130/sg13g2_sram/verilog/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v

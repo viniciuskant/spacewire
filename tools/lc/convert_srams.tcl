@@ -1,6 +1,9 @@
 # convert_srams.tcl  — run with: lc_shell -f convert_srams.tcl
-set src_dir "../../sg13g2_sram/lib"
-set out_dir "../../sg13g2_sram/db"
+set PROJECT_ROOT $::env(PROJECT_ROOT)
+
+set src_dir "$PROJECT_ROOT/common/pdk/ihp130/sg13g2_sram/lib"
+set out_dir "$PROJECT_ROOT/common/pdk/ihp130/sg13g2_sram/db"
+
 file delete -force $out_dir
 file mkdir $out_dir
 

@@ -30,7 +30,7 @@ SEED=${SEED:-2}
 TESTS="${*:-codec_link lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero}"
 
 # Todo RTL do roteador + modelo funcional da SRAM do mem_router
-SRAM="$REPO"/sg13g2_sram/verilog
+SRAM="$REPO"/common/pdk/ihp130/sg13g2_sram
 RTL=("$REPO"/rtl/spw_pkg.sv "$REPO"/rtl/router/*.sv "$REPO"/rtl/rmap/*.sv \
      "$REPO"/rtl/top/*.sv "$REPO"/rtl/common/*.sv \
      "$REPO"/rtl/codec/*.sv "$REPO"/rtl/codec/rx/*.sv "$REPO"/rtl/codec/tx/*.sv \

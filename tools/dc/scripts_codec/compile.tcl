@@ -25,7 +25,7 @@ set_clock_gating_style -sequential_cell latch \
     # -positive_edge_logic {integrated}
 
 
-compile_ultra -no_autoungroup -gate_clock 
+compile_ultra -spg -no_autoungroup -gate_clock 
 
 
 # DFT I
