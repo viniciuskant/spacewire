@@ -61,11 +61,6 @@ namespace eval spw_top {
     }
 
     proc impl {} {
-        variable D_IN_PORTS; variable S_IN_PORTS;
-        variable D_OUT_PORTS; variable S_OUT_PORTS;
-        variable CLK_SYS_PORT; variable CLK_TX_PORT;
-        variable RST_PORT;
-
         cdc::rstsync_impl u_rst_sys
         cdc::rstsync_impl u_rst_tx
 

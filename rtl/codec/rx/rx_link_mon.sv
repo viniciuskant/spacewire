@@ -22,7 +22,8 @@ wire activity = (i_act_neg_delta != 0) || (i_act_pos_delta != 0);
 
 logic [CTR_WIDTH-1:0] quiet_cnt;
 
-assign o_disconnect = got_bit && (quiet_cnt == DISCONNECT_CYCLES);
+// gated with i_rx_enable: got_bit/quiet_cnt only clear the cycle after the receiver is disabled
+assign o_disconnect = i_rx_enable && got_bit && (quiet_cnt == DISCONNECT_CYCLES);
 always_ff @(posedge i_sys_clk or negedge i_sys_rstn) begin
     if (!i_sys_rstn) begin
         quiet_cnt <= 0;

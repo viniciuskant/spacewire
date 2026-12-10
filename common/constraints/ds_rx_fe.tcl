@@ -2,6 +2,7 @@ namespace eval ds_rx_fe {
     variable XOR_INST u_xor
     variable BUF_INST u_buf
     variable XOR_OUT Q
+    variable BUF_OUT Q
     variable D_POS d_pos_reg
     variable D_NEG d_neg_reg
 
@@ -16,15 +17,13 @@ namespace eval ds_rx_fe {
     # `dport`: D input port (pad)
     # `sport`: S input port (pad)
     proc constraints {fe dport sport} {
-        global T_RX_CLK
+        global spw_clocks::T_RX_CLK
 
         variable XOR_INST; variable XOR_OUT
-        variable BUF_INST
+        variable BUF_INST; variable BUF_OUT
         variable D_POS; variable D_NEG
-        variable PAIR
 
         lassign [paths $fe] fe pfx
-
 
         # clock-path jitter in ns
         set jitter 0.10
@@ -54,19 +53,21 @@ namespace eval ds_rx_fe {
         #  = q_neg → data_pair, half cycle (default fall → rise)
         # 5. T_bit − skew − DCD >= t_mpw
         #  = minimum pulse width of rx_clk (DCD = duty-cycle distortion in the clock path), min pulse width check
-        # Standalone: FE undefined -> default prefix and port names
-        # Integrated: FE defined   -> caller must also define DPORT and SPORT
-        # "" means the FE module is the top level in this synthesis.
-        # Set FE = "u_codec/u_rx/u_ds_fe" at top.
+        # `fe` = "" when the front-end is the synthesis top (standalone), otherwise its
+        # instance path, e.g. "g_codec[1].u_codec/u_rx/u_fe".
 
-        # create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}${XOR_INST}/${XOR_OUT}]
-        create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}o_rx_clk]
+        # The clock starts at the BUF output: the capture flops sit on that net inside
+        # the FE, so a clock on the FE's o_rx_clk port would not reach them.
+        create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}${BUF_INST}/${BUF_OUT}]
 
-        # pad -> XOR output, per corner (measure: report_timing -from {d s} -to ${FE}u_xor/*)
+        # pad -> XOR -> BUF output (estimates). Measure the cells with report_delay_calculation
+        # on u_xor and u_buf: -early from the fast corner (it sets the condition 1 margin), -late from the slow one.
         set_clock_latency -source -early 0.30 [get_clocks $clk]
         set_clock_latency -source -late  0.45 [get_clocks $clk]
 
-        # same edge: clock jitter only
+        # same edge: jitter only. Condition 1 is a same-edge check (the edge that carries the
+        # data also clocks it), so the link skew must not be added here. Rise to rise could
+        # shrink by the skew on internal paths, but they have a whole 10 ns period.
         set_clock_uncertainty $jitter [get_clocks $clk]
 
         # rise<->fall: half-period shrinks by link skew (conditions 2, 3, 4)
@@ -79,19 +80,16 @@ namespace eval ds_rx_fe {
         set_input_delay 0 -clock $clk -source_latency_included -network_latency_included [get_ports $dport]
         set_input_delay 0 -clock $clk -clock_fall -add_delay -source_latency_included -network_latency_included [get_ports $dport]
 
-        set_propagated_clock [get_clocks $clk]
-
         # ---------- condition 1: same-edge (zero-cycle) capture ----------
         set_multicycle_path 0 -setup -rise_from [get_clocks $clk] -to [get_cells ${pfx}${D_POS}]
         set_multicycle_path 0 -setup -fall_from [get_clocks $clk] -to [get_cells ${pfx}${D_NEG}]
         # cross-edge pairs stay at default: they ARE conditions 2 and 3. No false paths.
 
         # ---------- condition 5: pulse width including link skew ----------
-        # tool checks (T_bit - DCD) >= requirement, so add SKEW to the cell's t_mpw from the lib
-        set mpw 2.0
-        set_min_pulse_width [expr $mpw + $skew] [get_clocks $clk]
+        # DC checks the library min pulse width against the half-period already reduced by
+        # the clock uncertainty, so no extra constraint needed here.
 
-        # ---------- condition 6 + environment: standalone only ----------
+        # ---------- environment: standalone only ----------
         if {$fe eq ""} {
             set_driving_cell -lib_cell BUFJIX1 [get_ports [list $dport $sport]]
             set_output_delay -clock $clk [expr 0.5*$T_RX_CLK] [get_ports o_pair*]
@@ -105,14 +103,12 @@ namespace eval ds_rx_fe {
     proc impl {fe} {
         variable XOR_INST; variable XOR_OUT;
         variable BUF_INST;
-        variable D_POS; variable D_NEG;
-        variable PAIR;
         lassign [paths $fe] fe pfx
 
         # Don't touch the XOR and BUF cells
         set_dont_touch [get_cells [list ${pfx}${XOR_INST} ${pfx}${BUF_INST}]]
         set_dont_touch [get_nets -of_objects [get_pins ${pfx}${XOR_INST}/$XOR_OUT]]
-        
+
         if {$fe ne ""} {
             set_ungroup [get_cells $fe] false
             set_boundary_optimization [get_cells $fe] false

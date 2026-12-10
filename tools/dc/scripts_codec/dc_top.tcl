@@ -19,6 +19,7 @@ set T_RX_CLK  $spw_clocks::T_RX_CLK
 
 spw_clocks::create_clocks i_sys_clk i_tx_clk
 spw_codec::constraints "" clk_sys clk_tx i_D i_S o_D o_S
+check_timing
 spw_codec::impl ""
 
 source "${SCRIPTS_DIR}/compile.tcl"

@@ -17,6 +17,7 @@ set T_RX_BIT  $spw_clocks::T_RX_BIT
 set T_RX_CLK  $spw_clocks::T_RX_CLK
 
 spw_top::constraints
+check_timing
 spw_top::impl
 
 source "${SCRIPTS_DIR}/compile.tcl"

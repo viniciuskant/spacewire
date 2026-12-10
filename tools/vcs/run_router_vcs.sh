@@ -34,7 +34,8 @@ SRAM="$REPO"/common/pdk/ihp130/sg13g2_sram
 RTL=("$REPO"/rtl/spw_pkg.sv "$REPO"/rtl/router/*.sv "$REPO"/rtl/rmap/*.sv \
      "$REPO"/rtl/top/*.sv "$REPO"/rtl/common/*.sv \
      "$REPO"/rtl/codec/*.sv "$REPO"/rtl/codec/rx/*.sv "$REPO"/rtl/codec/tx/*.sv \
-     "$SRAM"/RM_IHPSG13_2P_256x32_c2_bm_bist.v "$SRAM"/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v)
+     "$SRAM"/RM_IHPSG13_2P_256x32_c2_bm_bist.v "$SRAM"/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v \
+     "$REPO"/tests/models/ihp_cells.sv)   # células IHP instanciadas no RTL (rx_ds_fe)
 
 falhas=0
 for t in $TESTS; do
@@ -53,9 +54,7 @@ for t in $TESTS; do
     fi
 
     # FUNCTIONAL: modelo da SRAM sem os atrasos do specify
-    # SYNTHESIS com codec (sw_top, codec_link): o rx_ds_fe usa células da biblioteca fora de síntese (igual ao run_tests.sh)
     DEFS="+define+FUNCTIONAL"
-    case "$t" in sw_top|codec_link) DEFS="$DEFS +define+SYNTHESIS" ;; esac
 
     if ! vcs -full64 -sverilog -timescale=1ns/1ps $DBG $DEFS "${RTL[@]}" "$tb" -top "tb_$t" -l comp.log > /dev/null 2>&1; then
         echo "$t: FAIL na compilacao (veja $W/comp.log)"; falhas=$((falhas+1)); continue

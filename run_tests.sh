@@ -7,6 +7,8 @@ TESTS_DIR="${SCRIPT_DIR}/tests"
 BUILD_DIR="${SCRIPT_DIR}/build"
 WAVES_DIR="${SCRIPT_DIR}/waves"
 SRAM_DIR="${PROJECT_ROOT}/common/pdk/ihp130/sg13g2_sram/verilog"
+# modelos das células IHP instanciadas no RTL (rx_ds_fe), só para simulação
+CELLS="${TESTS_DIR}/models/ihp_cells.sv"
 
 VERILATOR_FLAGS="-Wall --assert --language 1800-2017 --timing \
 --trace-structs --binary -Wno-fatal -j 0 \
@@ -32,8 +34,9 @@ function cleanup {
 function run_sw_top_test {
     JOBS=$(nproc)
     echo "Executando teste sw_top"
-    verilator -DSYNTHESIS --assert --top-module tb_sw_top --build --build-jobs "${JOBS}" \
+    verilator --assert --top-module tb_sw_top --build --build-jobs "${JOBS}" \
         "${RTL_DIR}/spw_pkg.sv" \
+        "${CELLS}" \
         "${TESTS_DIR}/top/tb_sw_top.sv" \
         "${RTL_DIR}/top/sw_top.sv" \
         "${RTL_DIR}/router/lookup_arb.sv" \
@@ -94,8 +97,9 @@ function run_sw_in_ctrl_test {
 
 function run_codec_link_test {
     echo "Executando teste codec_link"
-    verilator -DSYNTHESIS --top-module tb_codec_link \
+    verilator --top-module tb_codec_link \
         "${RTL_DIR}/spw_pkg.sv" \
+        "${CELLS}" \
         "${TESTS_DIR}/codec/tb_codec_link.sv" \
         "${RTL_DIR}"/common/*.sv \
         "${RTL_DIR}"/codec/*.sv \

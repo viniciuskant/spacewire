@@ -26,6 +26,7 @@ module rx_ds_fe (
     assign o_rx_clk = i_D ^ i_S;
 `endif
 
+
 logic d_pos;    // bit captured on the rising edge (earlier bit of a pair)
 logic d_neg;    // bit captured on the falling edge (later bit of a pair)
 logic primed;   // first rising-edge bit has been captured
