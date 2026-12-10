@@ -85,10 +85,8 @@ namespace eval ds_rx_fe {
         # cross-edge pairs stay at default: they ARE conditions 2 and 3. No false paths.
 
         # ---------- condition 5: pulse width including link skew ----------
-        # tool checks (T_bit - DCD) >= requirement, so add SKEW to the cell's t_mpw from the lib
-        set mpw 2.0
-        # commented out because we're double counting the skew. DC will check automatically
-        #set_min_pulse_width [expr $mpw + $skew] [get_clocks $clk]
+        # DC checks the library min pulse width against the half-period already reduced by
+        # the clock uncertainty, so no extra constraint needed here.
 
         # ---------- condition 6 + environment: standalone only ----------
         if {$fe eq ""} {
