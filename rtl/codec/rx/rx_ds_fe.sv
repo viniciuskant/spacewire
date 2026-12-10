@@ -10,7 +10,7 @@ module rx_ds_fe (
     output logic o_pair_valid
 );
 
-`ifndef SYNTHESIS
+`ifdef SYNTHESIS
     wire ds_xor;
     EO2JIX1 u_xor (
         .A (i_D),

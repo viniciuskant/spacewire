@@ -42,6 +42,9 @@ run/
 current_run*
 *.old
 
+lc_command.log
+lc_output.txt
+
 *.bk
 
 sg13g2_sram/db/
