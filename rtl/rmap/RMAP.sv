@@ -74,7 +74,7 @@ module RMAP (
     localparam logic [31:0] TIME_CODE_REGISTER = 32'h0000_0000;
     localparam logic [31:0] DEVICE_MANUFACTURER_ID_REGISTER = 32'h0000_0000;
     localparam logic [31:0] GENERAL_PURPOSE_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] TIME_CODE_ENABLE_REGISTER = 32'h0000_0000;
+    localparam logic [31:0] TIME_CODE_ENABLE_REGISTER = 32'h0000_0001; // TC_EN = 1, same as the mem_router flip-flop reset
     localparam logic [31:0] CLOCK_CONTROL_REGISTER = 32'h0000_0000;
     localparam logic [31:0] DESTINATION_KEY_REGISTER = 32'h0000_00AA; // TODO verificar o valor
 

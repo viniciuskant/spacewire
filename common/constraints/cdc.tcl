@@ -89,12 +89,14 @@ namespace eval cdc {
         }
     }
     proc rstsync {inst dst_period} {
+        variable constrained
         variable FF1; variable FF2;
         set s1 [get_cells $inst/${FF1}*]
         set s2 [get_cells $inst/${FF2}*]
 
         set_false_path -to $s1                                       ;# async input
         set_max_delay [expr {0.2*$dst_period}] -from $s1 -to $s2     ;# keep stages close
+        lappend constrained(rstsync) $inst
     }
     proc rstsync_impl {inst} {
         variable FF1; variable FF2;
@@ -108,10 +110,10 @@ namespace eval cdc {
     proc check_coverage {} {
         variable constrained
         set done {}
-        foreach k {gray sync_2ff afifo} {
+        foreach k {gray sync_2ff afifo rstsync} {
             if {[info exists constrained($k)]} { lappend done {*}$constrained($k) }
         }
-        set all [get_cells -hier -quiet -filter "ref_name =~ sync_2ff* || ref_name =~ sync_gray* || ref_name =~ async_fifo*"]
+        set all [get_cells -hier -quiet -filter "ref_name =~ sync_2ff* || ref_name =~ sync_gray* || ref_name =~ async_fifo* || ref_name =~ reset_sync*"]
         foreach_in_collection c $all {
             set n [get_object_name $c]
             if {$n ni $done} { puts "WARNING: CDC primitive $n has no CDC constraints" }

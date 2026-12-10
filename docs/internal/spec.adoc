@@ -85,17 +85,17 @@ A requirement that the current RTL does not meet yet is marked
                                       sw_top
  +--------------------------------------------------------------------------------+
  |                                                                                |
- |  rst_n --> reset_sync (clk_sys), reset_sync (clk_tx)                           |
+ |  rstn  --> reset_sync (clk_sys), reset_sync (clk_tx)                           |
  |                                                                                |
  |  D/S <--> codec 1 ---RX FIFO--> sw_in_ctrl 1 --+                               |
  |  D/S <--> codec 2 ---RX FIFO--> sw_in_ctrl 2 --+--> sw_crossbar --> TX FIFOs   |
- |   ...                                           |        ^      (codecs, port 0)|
+ |  ...                                           |        ^      (codecs, port 0)|
  |  D/S <--> codec N ---RX FIFO--> sw_in_ctrl N --+        |                      |
- |                                                 |   sw_out_arb x (N+1)         |
+ |                                                |   sw_out_arb x (N+1)          |
  |  coded_port_zero ----FIFO-----> sw_in_ctrl 0 --+                               |
- |   (RMAP target)                                 |                               |
- |        | register read/write                    | lookup requests              |
- |        v                                        v                               |
+ |   (RMAP target)                                |                               |
+ |        | register read/write                   | lookup requests               |
+ |        v                                       v                               |
  |   mem_router  <-------- port B ---------  lookup_arb                           |
  |    SRAM 256x32 (table, router registers)                                       |
  |    flip-flops  (port words, live status)  --> link control to codecs           |
@@ -150,18 +150,15 @@ A requirement that the current RTL does not meet yet is marked
 
 |`clk_sys` |in |1 |System clock, 50 MHz
 |`clk_tx` |in |1 |TX serialiser clock, 200 MHz, free running
-|`rst_n` |in |1 |Asynchronous reset, active low
-|`spw_d_i`, `spw_s_i` |in |N |SpaceWire Data and Strobe inputs, port p on bit p
-|`spw_d_o`, `spw_s_o` |out |N |SpaceWire Data and Strobe outputs
-|`link_state_o` |out |N x 3 |Link state of each port (encoding in <<port-word>>)
-|`link_error_o` |out |N |One-cycle pulse when a port leaves Run on an error
-|`err_route_o` |out |N+1 |One-cycle pulse when input p discards or truncates a packet
+|`rstn` |in |1 |Asynchronous reset, active low
+|`i_D`, `i_S` |in |N |SpaceWire Data and Strobe inputs, port p on bit p
+|`o_D`, `o_S` |out |N |SpaceWire Data and Strobe outputs
 |===
 
-The status outputs duplicate information in the port words (<<port-word>>). They
-are for observation and test.
+`sw_top` has no status outputs. Link state, link errors and routing errors are
+read through the port words (<<port-word>>).
 
-[[RTR-GEN-003]]RTR-GEN-003:: `sw_top` shall have a single reset input `rst_n` and no `tc_en_i` input. *[RTL pending]*
+[[RTR-GEN-003]]RTR-GEN-003:: `sw_top` shall have a single reset input `rstn`, no `tc_en_i` input and no status outputs.
 
 == Clocks
 
@@ -187,8 +184,8 @@ for header handling and arbitration.
 
 == Reset
 
-[[RTR-RST-001]]RTR-RST-001:: The router shall have one asynchronous active-low reset, `rst_n`. *[RTL pending]*
-[[RTR-RST-002]]RTR-RST-002:: `sw_top` shall contain one reset synchroniser per clock domain (`clk_sys`, `clk_tx`). Reset is asserted asynchronously and released synchronously to each clock. *[RTL pending]*
+[[RTR-RST-001]]RTR-RST-001:: The router shall have one asynchronous active-low reset, `rstn`.
+[[RTR-RST-002]]RTR-RST-002:: `sw_top` shall contain one reset synchroniser per clock domain (`clk_sys`, `clk_tx`). Reset is asserted asynchronously and released synchronously to each clock.
 [[RTR-RST-003]]RTR-RST-003:: The RX clock domains shall take their reset from the codec, as now.
 [[RTR-RST-004]]RTR-RST-004:: After reset ([SpW] 5.6.8.11), all ports shall be reset, every routing table entry shall be invalid, and the time-code register shall be 0.
 [[RTR-RST-005]]RTR-RST-005:: The routing table shall read as invalid before any packet can be routed by logical address. See <<RTR-MEM-004>>.
@@ -263,7 +260,7 @@ The first data character of a packet (the header) selects the output port.
 * its header is 255;
 * its header is a logical address whose routing table entry is invalid;
 * its destination port is not in Run when the header is processed.
-[[RTR-RTE-011]]RTR-RTE-011:: Each discard shall set `ROUTE_ERR` in the port word of the input port, including port 0 ([SpW] 5.6.8.5 b, d), and pulse `err_route_o[p]` for one cycle. *[RTL pending]* for `ROUTE_ERR`.
+[[RTR-RTE-011]]RTR-RTE-011:: Each discard shall set `ROUTE_ERR` in the port word of the input port, including port 0 ([SpW] 5.6.8.5 b, d). *[RTL pending]*
 [[RTR-RTE-012]]RTR-RTE-012:: A destination that is not in Run shall cause an immediate discard. The router shall not wait for the link to come up.
 [[RTR-RTE-013]]RTR-RTE-013:: If the destination link leaves Run while a packet is being forwarded, the input shall write an EEP to the destination, discard the rest of the packet, and set `ROUTE_ERR`.
 [[RTR-RTE-014]]RTR-RTE-014:: If the source link leaves Run while a packet is being forwarded, the packet shall reach its destination ended by an EEP.
@@ -299,7 +296,7 @@ read port (<<mem-impl>>), so the N+1 inputs take turns.
 [[RTR-TC-001]]RTR-TC-001:: The router shall have one time-code register holding the 6-bit value of the last time-code received ([SpW] 5.6.4.3 c). It resets to 0.
 [[RTR-TC-002]]RTR-TC-002:: A received time-code is valid when its value is the register value + 1, modulo 64 ([SpW] 5.6.4.5).
 [[RTR-TC-003]]RTR-TC-003:: Every received time-code, valid or not, shall update the register ([SpW] 5.6.4.6, 5.6.4.7).
-[[RTR-TC-004]]RTR-TC-004:: A valid time-code shall be sent through every port in Run except the one it arrived on, when `TC_EN` = 1 (<<router-regs>>). *[RTL pending]* for `TC_EN`, which is the `tc_en_i` pin today.
+[[RTR-TC-004]]RTR-TC-004:: A valid time-code shall be sent through every port in Run except the one it arrived on, when `TC_EN` = 1 (<<router-regs>>).
 [[RTR-TC-005]]RTR-TC-005:: Invalid time-codes shall not be forwarded. This stops time-codes from circulating around network loops.
 [[RTR-TC-006]]RTR-TC-006:: If several ports receive a time-code in the same cycle, the lowest-numbered port's time-code shall be processed and the others ignored.
 [[RTR-TC-007]]RTR-TC-007:: Broadcast codes with control flags other than `00` (interrupt and interrupt acknowledgement codes) shall be ignored: not forwarded, and the time-code register left unchanged ([SpW] 5.6.5.1 b). *[RTL pending]*
@@ -556,16 +553,14 @@ Requirements the RTL does not meet yet, and the change each one needs.
 |Requirement |RTL change
 
 |<<RTR-GEN-002>> |Add the identity and key parameters to `sw_top`, `mem_router` and `RMAP`
-|<<RTR-GEN-003>>, <<RTR-RST-001>>, <<RTR-RST-002>> |`sw_top`: one `rst_n`, two `reset_sync` instances, remove `tc_en_i`
 |<<RTR-PORT-011>> to <<RTR-PORT-013>> |Codec: output the error cause (disconnect, parity, ESC, credit or RX FIFO overflow). `mem_router`: four sticky cause bits
 |<<RTR-RTE-003>>, <<RTR-REG-020>>, <<RTR-REG-021>> |`mem_router`: `VALID` bit and port 0 in table writes. `lookup_arb`: carry `VALID` and `DELETE_HDR`. `sw_in_ctrl`: treat `VALID` = 0 as no route
 |<<RTR-RTE-004>> |`sw_in_ctrl`: delete the header when the entry's `DELETE_HDR` = 1
 |<<RTR-RTE-011>>, <<RTR-REG-010>>, <<RTR-REG-011>> |`mem_router`: new port word layout, `ROUTE_ERR` from `err_route`, `LINK_RUN`
-|<<RTR-TC-004>> |`sw_tc_unit`: `TC_EN` from register `0x107` instead of `tc_en_i`
 |<<RTR-TC-007>> |`sw_tc_unit`: ignore codes with flags other than `00`
 |<<RTR-CFG-012>> |`RMAP`: a non-zero extended address jumps to the end of packet without an error code, so the reply status is wrong. Reply with status 10
 |<<RTR-CFG-013>> |`RMAP`: check start + length, not only the start address
 |<<RTR-CFG-016>> |`RMAP`: add `0x103` and `0x104` to the read-only list
 |<<RTR-CFG-018>> |`RMAP`: writes with a reply address length field other than 1 are rejected with status 9. Accept 0 to 3
-|<<RTR-REG-030>> |`mem_router`: constants and live registers for `0x100`, `0x101`, `0x103` to `0x105`, a `TC_EN` flip-flop for `0x107`. `RMAP`: reset sweep values for the SRAM-held registers only
+|<<RTR-REG-030>> |`mem_router`: constants and live registers for `0x100`, `0x101`, `0x103` to `0x105`. `RMAP`: reset sweep values for the SRAM-held registers only (it still writes `0x107`, with the `TC_EN` reset value 1)
 |===
