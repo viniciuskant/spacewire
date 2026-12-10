@@ -19,11 +19,15 @@ set SCRIPTS_DIR "${DC_DIR}/scripts_codec"
 source "${SCRIPTS_DIR}/dc_setup.tcl"
 set_svf "${OUTPUTS_DIR}/svf/${DESIGN}_netlist.svf"
 # Executa os scripts
-source "${DC_DIR}/scripts/read.tcl"
+source "${SCRIPTS_DIR}/read.tcl"
 source "${CONSTRAINTS_DIR}/clocks.tcl"
 source "${CONSTRAINTS_DIR}/codec.tcl"
+
+spw_clocks::create_clocks i_sys_clk i_tx_clk
 spw_codec::constraints "" clk_sys clk_tx i_D i_S o_D o_S
+check_timing
 spw_codec::impl ""
-source "${DC_DIR}/scripts/compile.tcl"
+
+source "${SCRIPTS_DIR}/compile.tcl"
 set_svf -off
 # exit

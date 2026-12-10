@@ -67,10 +67,11 @@ namespace eval spw_codec {
         set_driving_cell -lib_cell BUFJIX1 [get_ports [list $din_port $sin_port]]
 
         # D/S skew: both pads must change within [t_min, t_max] after the clk_tx edge,
-        # so |skew(D,S)| <= t_max - t_min. Placeholders: center the window on the
-        # clk -> pad arrival from report_timing -to the D/S ports.
-        set t_max 0.5   ;# latest clk -> pad arrival (setup side), retrieved from post-synthesis reports
-        set t_min 0.1  ;# earliest clk -> pad arrival (hold side), retrieved from post-synthesis reports
+        # so |skew(D,S)| <= t_max - t_min. The clk_tx uncertainty narrows the window that
+        # is checked to [t_min + 0.05, t_max - 0.20]. Values from the post-synthesis
+        # clk -> pad arrivals (ideal clock): move them later by the clock tree latency after CTS.
+        set t_max 0.5   ;# latest clk -> pad arrival (setup side)
+        set t_min 0.1   ;# earliest clk -> pad arrival (hold side)
         set ds_out [get_ports [list $dout_port $sout_port]]
         set_output_delay -max [expr {$T_TX_CLK - $t_max}] -clock $tx_clk $ds_out
         set_output_delay -min [expr {-$t_min}]            -clock $tx_clk $ds_out
@@ -78,7 +79,7 @@ namespace eval spw_codec {
 
         # if the codec is the top level
         if {$codec eq ""} {
-            # portas que n vem do clock do sistema
+            # ports not timed against clk_sys
             set NOT_SYS_IN [get_ports {i_sys_clk i_tx_clk i_tx_rstn i_D i_S i_run_div*}]
             set SYS_IN  [remove_from_collection [all_inputs]  $NOT_SYS_IN]
             set SYS_OUT [remove_from_collection [all_outputs] [get_ports [list $dout_port $sout_port]]]
