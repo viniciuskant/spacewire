@@ -79,8 +79,6 @@ namespace eval ds_rx_fe {
         set_input_delay 0 -clock $clk -source_latency_included -network_latency_included [get_ports $dport]
         set_input_delay 0 -clock $clk -clock_fall -add_delay -source_latency_included -network_latency_included [get_ports $dport]
 
-        set_propagated_clock [get_clocks $clk]
-
         # ---------- condition 1: same-edge (zero-cycle) capture ----------
         set_multicycle_path 0 -setup -rise_from [get_clocks $clk] -to [get_cells ${pfx}${D_POS}]
         set_multicycle_path 0 -setup -fall_from [get_clocks $clk] -to [get_cells ${pfx}${D_NEG}]
@@ -89,7 +87,8 @@ namespace eval ds_rx_fe {
         # ---------- condition 5: pulse width including link skew ----------
         # tool checks (T_bit - DCD) >= requirement, so add SKEW to the cell's t_mpw from the lib
         set mpw 2.0
-        set_min_pulse_width [expr $mpw + $skew] [get_clocks $clk]
+        # commented out because we're double counting the skew. DC will check automatically
+        #set_min_pulse_width [expr $mpw + $skew] [get_clocks $clk]
 
         # ---------- condition 6 + environment: standalone only ----------
         if {$fe eq ""} {

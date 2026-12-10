@@ -69,8 +69,8 @@ namespace eval spw_codec {
         # D/S skew: both pads must change within [t_min, t_max] after the clk_tx edge,
         # so |skew(D,S)| <= t_max - t_min. Placeholders: center the window on the
         # clk -> pad arrival from report_timing -to the D/S ports.
-        set t_max 2.0   ;# latest clk -> pad arrival (setup side)
-        set t_min 1.5   ;# earliest clk -> pad arrival (hold side)
+        set t_max 0.5   ;# latest clk -> pad arrival (setup side), retrieved from post-synthesis reports
+        set t_min 0.1  ;# earliest clk -> pad arrival (hold side), retrieved from post-synthesis reports
         set ds_out [get_ports [list $dout_port $sout_port]]
         set_output_delay -max [expr {$T_TX_CLK - $t_max}] -clock $tx_clk $ds_out
         set_output_delay -min [expr {-$t_min}]            -clock $tx_clk $ds_out
