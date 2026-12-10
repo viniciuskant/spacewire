@@ -24,12 +24,15 @@ mkdir -p "$OUTPUT_DIR"
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
 
+# Convert SRAM .lib files to .db
+lc_shell -f ../convert_srams.tcl
 
-####
+# Generate Milkyway library and .tf file
 Milkyway -tcl -nogui -galaxy -file ../gen_mw_techfile.tcl
 
-####
+# Generate NDM library for Design Compiler
 rm -rf stdcell_ws*
+rm -rf "$NDM_FILE" 
 lm_shell -f ../build_ndm.tcl
 
 echo "Processo finalizado!"

@@ -9,5 +9,10 @@ read_lef $stdcell_lef
 read_lef $iocell_lef
 
 check_workspace
-commit_workspace $output_ndm
+
+if {[file exists $output_ndm]} {
+    file delete -force $output_ndm
+}
+
+commit_workspace -output $output_ndm
 exit
