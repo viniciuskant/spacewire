@@ -403,6 +403,11 @@ module tb_sw_top_tc;
         n_tick[p] = 1'b0;
     endtask
 
+    // Respostas do RMAP (contadas pelo monitor do nó 1)
+    int n_rmap_exp    = 0;
+    int n_rmap_ok     = 0;
+    int n_rmap_bad    = 0;
+
     // TC_EN pela escrita RMAP no 0x107 (byte 0x41C); confere a resposta e o valor no sw_tc_unit
     task automatic set_tc_en(input logic en);
         int bad;
@@ -497,9 +502,6 @@ module tb_sw_top_tc;
     int n_recv_ok     = 0;
     int n_lost        = 0;
     int n_bad         = 0;     // inesperado, duplicado, fora de ordem ou misturado
-    int n_rmap_exp    = 0;
-    int n_rmap_ok     = 0;
-    int n_rmap_bad    = 0;
     int n_pauses      = 0;
     bit traffic_on    = 0;     // TC10 em andamento
     bit traffic_stop  = 0;     // nós param de mandar pacotes
