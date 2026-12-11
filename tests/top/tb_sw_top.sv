@@ -129,11 +129,10 @@ module tb_sw_top;
 
     // Controle dos links do DUT: registradores das portas (reset: LINK_START = AUTO_START = 1, RUN_DIV = 19)
 
-    logic tc_en_i;
-
-    logic [N_PORTS:1] link_error_o;
-    logic [N_PORTS:0] err_route_o;
-    logic [N_PORTS:1][2:0] link_state_o;
+    // Status interno do DUT (sem portas de saída: lido pelo RMAP)
+    wire [N_PORTS:1]      link_error_o = dut.link_error;
+    wire [N_PORTS:0]      err_route_o  = dut.err_route;
+    wire [N_PORTS:1][2:0] link_state_o = dut.link_state;
 
     // Instancia do DUT
     sw_top #(
@@ -145,20 +144,13 @@ module tb_sw_top;
         .clk_sys(clk_sys),
         .clk_tx(clk_tx),
 
-        .rst_sys_n(rst_sys_n),
-        .rst_tx_n(rst_tx_n),
+        .rstn(rst_sys_n),   // reset único, sincronizado dentro do sw_top
 
-        .spw_d_i(spw_d_i),
-        .spw_s_i(spw_s_i),
+        .i_D(spw_d_i),
+        .i_S(spw_s_i),
 
-        .spw_d_o(spw_d_o),
-        .spw_s_o(spw_s_o),
-
-        .tc_en_i(tc_en_i),
-
-        .link_error_o(link_error_o),
-        .err_route_o(err_route_o),
-        .link_state_o(link_state_o)
+        .o_D(spw_d_o),
+        .o_S(spw_s_o)
     );
 
     // Codec 1: transmissor externo da porta 1
@@ -443,6 +435,24 @@ module tb_sw_top;
         end
     endtask
 
+    // READ SINGLE de uma palavra: resposta pelo lógico 32 no codec 1, dado nos bytes 12--15
+    task automatic read_word(input logic [31:0] address, input logic [15:0] transaction_id,
+                             output logic [31:0] data, output logic ok);
+        logic [7:0] header_crc;
+        int base;
+        begin
+            base = codec1_rx_count;
+            // 01 = comando, 0010 = read single, 01 = caminho de resposta com até 4 bytes
+            send_header(8'b01_0010_01, transaction_id, address, 24'd4, header_crc, 8'hAA, RMAP_ERR_NONE);
+            send_port1_word(spw_pkg::CONST_EOP);
+            for (int t = 0; t < 5000 && codec1_rx_count < base + 18; t++) tick();
+            ok   = codec1_rx_count == base + 18 && codec1_rx_buffer[base + 3] == 9'h000 &&
+                   codec1_rx_buffer[base + 17] == spw_pkg::CONST_EOP;
+            data = {codec1_rx_buffer[base + 12][7:0], codec1_rx_buffer[base + 13][7:0],
+                    codec1_rx_buffer[base + 14][7:0], codec1_rx_buffer[base + 15][7:0]};
+        end
+    endtask
+
     // Monitor RX do codec da porta 1, basicamente as respostas da porta zero ao comandos
     initial forever begin
         @(negedge clk_sys);
@@ -536,8 +546,6 @@ module tb_sw_top;
         // Inicializacao
         rst_sys_n = 1'b0;
         rst_tx_n  = 1'b0;
-
-        tc_en_i = 1'b0;
 
         // Codec 1 - porta 1
         codec1_link_start   = 1'b0;
@@ -692,6 +700,58 @@ module tb_sw_top;
             err_route_seen == '0,
             $sformatf("%0d palavras novas no codec 1 (esperado 535), erro de rota=%b",
                       codec1_rx_count - rx_before, err_route_seen));
+
+        // RUN_DIV não muda com o link em Run (o valor cruza para clk_tx sem sincronizar)
+        begin
+            logic [31:0] w;
+            logic        rd_ok;
+
+            // porta 4 em Run: escreve RUN_DIV = 9 (start, auto), tem que ficar 19
+            test_write_reg(32'h00000010, 32'h00000096, 16'h0020, status, destination_key, type_erro);
+            tick(2000);
+            read_word(32'h00000010, 16'h0021, w, rd_ok);
+            pass_fail("RUN_DIV ignorado em Run", rd_ok && w[10:4] == 7'd19 && w[18:16] == 3'd5,
+                $sformatf("ok=%b palavra=%08h (RUN_DIV=%0d, estado=%0d)", rd_ok, w, w[10:4], w[18:16]));
+
+            // LINK_DISABLE e depois RUN_DIV = 9 com o link fora de Run: aceito
+            test_write_reg(32'h00000010, 32'h00000137, 16'h0022, status, destination_key, type_erro);
+            tick(2000);
+            test_write_reg(32'h00000010, 32'h00000097, 16'h0023, status, destination_key, type_erro);
+            tick(2000);
+            read_word(32'h00000010, 16'h0024, w, rd_ok);
+            pass_fail("RUN_DIV aceito fora de Run", rd_ok && w[15:0] == 16'h0097 && w[18:16] != 3'd5,
+                $sformatf("ok=%b palavra=%08h (RUN_DIV=%0d, estado=%0d)", rd_ok, w, w[10:4], w[18:16]));
+
+            // volta para 10 Mb/s e religa: o monitor responde com auto_start (passa por
+            // Started ao receber o NULL do roteador, [SpW] 5.5.7.4 b.7)
+            monitor_auto_start = 1'b1;
+            test_write_reg(32'h00000010, 32'h00000136, 16'h0025, status, destination_key, type_erro);
+            for (int t = 0; t < 5000 && monitor_link_run !== 1'b1; t++) tick();
+            pass_fail("Porta 4 volta a Run", monitor_link_run === 1'b1,
+                $sformatf("monitor_link_run=%b", monitor_link_run));
+        end
+
+        // TIME_CODE_ENABLE (0x107, byte 0x41C): reset 1 (a varredura de reset do RMAP não pode
+        // zerar), escrita chega no sw_tc_unit
+        begin
+            logic [31:0] w;
+            logic        rd_ok;
+
+            read_word(32'h0000041C, 16'h0030, w, rd_ok);
+            pass_fail("TC_EN = 1 depois do reset", rd_ok && w == 32'h1 && dut.u_tc.tc_en_i === 1'b1,
+                $sformatf("ok=%b palavra=%08h tc_en_i=%b", rd_ok, w, dut.u_tc.tc_en_i));
+
+            test_write_reg(32'h0000041C, 32'h00000000, 16'h0031, status, destination_key, type_erro);
+            tick(2000);
+            read_word(32'h0000041C, 16'h0032, w, rd_ok);
+            pass_fail("TC_EN = 0 escrito", rd_ok && w == 32'h0 && dut.u_tc.tc_en_i === 1'b0,
+                $sformatf("ok=%b palavra=%08h tc_en_i=%b", rd_ok, w, dut.u_tc.tc_en_i));
+
+            test_write_reg(32'h0000041C, 32'h00000001, 16'h0033, status, destination_key, type_erro);
+            tick(2000);
+            pass_fail("TC_EN = 1 de novo", dut.u_tc.tc_en_i === 1'b1,
+                $sformatf("tc_en_i=%b", dut.u_tc.tc_en_i));
+        end
 
         // Exibicao dos buffers recebidos
         print_monitor_buffer();

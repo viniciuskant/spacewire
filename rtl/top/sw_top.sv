@@ -6,24 +6,13 @@ module sw_top #(
     // Clocks e resets
     input  logic clk_sys,
     input  logic clk_tx,
-    input  logic rst_sys_n,
-    input  logic rst_tx_n,
+    input  logic rstn,
 
     // Interfaces físicas SpaceWire
-    input  logic [N_PORTS:1] spw_d_i,
-    input  logic [N_PORTS:1] spw_s_i,
-    output logic [N_PORTS:1] spw_d_o,
-    output logic [N_PORTS:1] spw_s_o,
-
-    // Controle dos links: registradores das portas no mem_router (RMAP 0x001--N)
-
-    // Time-code
-    input  logic tc_en_i,
-
-    // Status
-    output logic [N_PORTS:1] link_error_o,
-    output logic [N_PORTS:0] err_route_o,
-    output logic [N_PORTS:1][2:0] link_state_o
+    input  logic [N_PORTS:1] i_D,
+    input  logic [N_PORTS:1] i_S,
+    output logic [N_PORTS:1] o_D,
+    output logic [N_PORTS:1] o_S
 );
 
     import spw_pkg::*;
@@ -86,6 +75,14 @@ module sw_top #(
     logic [N_PORTS:1]      link_start;
     logic [N_PORTS:1]      link_autostart;
     logic [N_PORTS:1][6:0] link_run_div;
+    logic                  tc_en;           // TIME_CODE_ENABLE (0x107)
+
+    // Estado dos links: só pelos registradores das portas (RMAP)
+    logic [N_PORTS:1][2:0] link_state;
+    logic [N_PORTS:1]      link_error;
+    // verilator lint_off UNUSEDSIGNAL
+    logic [N_PORTS:0]      err_route;       // TODO ROUTE_ERR (RTR-PORT) ainda não ligado
+    // verilator lint_on UNUSEDSIGNAL
 
     // ====================================================
     // Sinais internos do switch
@@ -133,8 +130,6 @@ module sw_top #(
     logic                    sram_lookup_ren;
     logic [31:0]             sram_lookup_data;
 
-    // TODO me perdi, não sei se é util
-
     // ====================================================
     // Integração da porta 0 com as portas físicas
     // ====================================================
@@ -161,11 +156,23 @@ module sw_top #(
     // Memória do roteador e tabela de rotas
     // ====================================================
 
+    wire sys_rstn, tx_rstn;
+    reset_sync u_rst_sys (
+        .i_clk(clk_sys),
+        .i_rstn(rstn),
+        .o_rstn(sys_rstn)
+    );
+    reset_sync u_rst_tx (
+        .i_clk(clk_tx),
+        .i_rstn(rstn),
+        .o_rstn(tx_rstn)
+    );
+
     lookup_arb #(
         .N_PORTS(N_PORTS)
     ) u_lookup (
         .clk(clk_sys),
-        .rstn(rst_sys_n),
+        .rstn(sys_rstn),
 
         .req(lookup_request),
         .addr(lookup_addr),
@@ -181,7 +188,7 @@ module sw_top #(
         .N_PORTS(N_PORTS)
     ) u_mem (
         .clk(clk_sys),
-        .rstn(rst_sys_n),
+        .rstn(sys_rstn),
 
         .rmap_addr(reg_bank_addr),
         .rmap_wdata(reg_bank_w_data),
@@ -193,12 +200,14 @@ module sw_top #(
         .lookup_ren(sram_lookup_ren),
         .lookup_data(sram_lookup_data),
 
-        .link_state(link_state_o),
-        .link_err(link_error_o),
+        .link_state(link_state),
+        .link_err(link_error),
         .link_disable(link_disable),
         .link_start(link_start),
         .link_autostart(link_autostart),
-        .link_run_div(link_run_div)
+        .link_run_div(link_run_div),
+
+        .tc_en(tc_en)
     );
 
     // ====================================================
@@ -215,7 +224,7 @@ module sw_top #(
             .MY_PORT(i)
         ) u_in (
             .clk(clk_sys),
-            .rst_n(rst_sys_n),
+            .rst_n(sys_rstn),
 
             .in_data_i(all_in_data[i]),
             .in_empty_i(all_in_empty[i]),
@@ -235,12 +244,12 @@ module sw_top #(
             .wvalid_o(ic_wvalid[i]),
             .wdata_o(ic_wdata[i]),
 
-            .err_o(err_route_o[i])
+            .err_o(err_route[i])
         );
 
         sw_out_arb #(.N_PORTS(N_PORTS)) u_arb (
             .clk(clk_sys),
-            .rst_n(rst_sys_n),
+            .rst_n(sys_rstn),
         
             .req_i(arb_req[i]),
         
@@ -282,9 +291,9 @@ module sw_top #(
         .N_PORTS(N_PORTS)
     ) u_tc (
         .clk(clk_sys),
-        .rst_n(rst_sys_n),
+        .rst_n(sys_rstn),
 
-        .tc_en_i(tc_en_i),
+        .tc_en_i(tc_en),
         .link_run_i(link_run_codec),
 
         .tc_got_i(tc_got),
@@ -301,7 +310,7 @@ module sw_top #(
 
     coded_port_zero u_port0 (
         .clk(clk_sys),
-        .rst_n(rst_sys_n),
+        .rst_n(sys_rstn),
 
         .spw_rx_data(cfg_out_data),
         .spw_rx_valid(cfg_out_wr_en),
@@ -325,7 +334,7 @@ module sw_top #(
 
     for (genvar p = 1; p <= N_PORTS; p++) begin : g_codec
 
-        e_link_state link_state;
+        e_link_state state;
 
         codec #(
             .RX_AW(RX_AW),
@@ -334,13 +343,13 @@ module sw_top #(
 
             .i_sys_clk(clk_sys),
             .i_tx_clk(clk_tx),
-            .i_sys_rstn(rst_sys_n),
-            .i_tx_rstn(rst_tx_n),
+            .i_sys_rstn(sys_rstn),
+            .i_tx_rstn(tx_rstn),
 
-            .i_D(spw_d_i[p]),
-            .i_S(spw_s_i[p]),
-            .o_D(spw_d_o[p]),
-            .o_S(spw_s_o[p]),
+            .i_D(i_D[p]),
+            .i_S(i_S[p]),
+            .o_D(o_D[p]),
+            .o_S(o_S[p]),
 
             // TX
             .i_tx_wr(tx_wr_en[p]),
@@ -365,13 +374,13 @@ module sw_top #(
             .i_run_div(link_run_div[p]),
 
             // Status
-            .o_link_state(link_state),
+            .o_link_state(state),
             .o_link_run(link_run_codec[p]),
-            .o_link_error(link_error_o[p])
+            .o_link_error(link_error[p])
         );
 
         assign rx_empty[p] = ~rx_valid[p];
-        assign link_state_o[p] = link_state;
+        assign link_state[p] = state;
 
     end
 

@@ -27,14 +27,15 @@ fi
 #Trava a semente, conferir router depois
 SEED=${SEED:-2} 
 
-TESTS="${*:-lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top sw_top_tc rmap_crc8 RMAP coded_port_zero}"
+TESTS="${*:-codec_link lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top sw_top_tc rmap_crc8 RMAP coded_port_zero}"
 
 # Todo RTL do roteador + modelo funcional da SRAM do mem_router
 SRAM="$REPO"/sg13g2_sram/verilog
 RTL=("$REPO"/rtl/spw_pkg.sv "$REPO"/rtl/router/*.sv "$REPO"/rtl/rmap/*.sv \
      "$REPO"/rtl/top/*.sv "$REPO"/rtl/common/*.sv \
      "$REPO"/rtl/codec/*.sv "$REPO"/rtl/codec/rx/*.sv "$REPO"/rtl/codec/tx/*.sv \
-     "$SRAM"/RM_IHPSG13_2P_256x32_c2_bm_bist.v "$SRAM"/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v)
+     "$SRAM"/RM_IHPSG13_2P_256x32_c2_bm_bist.v "$SRAM"/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v \
+     "$REPO"/tests/models/ihp_cells.sv)   # células IHP instanciadas no RTL (rx_ds_fe)
 
 falhas=0
 for t in $TESTS; do
@@ -53,9 +54,7 @@ for t in $TESTS; do
     fi
 
     # FUNCTIONAL: modelo da SRAM sem os atrasos do specify
-    # SYNTHESIS nos testes de topo (sw_top, sw_top_tc): o rx_ds_fe usa células da biblioteca fora de síntese (igual ao run_tests.sh)
     DEFS="+define+FUNCTIONAL"
-    case "$t" in sw_top|sw_top_tc) DEFS="$DEFS +define+SYNTHESIS" ;; esac
 
     if ! vcs -full64 -sverilog -timescale=1ns/1ps $DBG $DEFS "${RTL[@]}" "$tb" -top "tb_$t" -l comp.log > /dev/null 2>&1; then
         echo "$t: FAIL na compilacao (veja $W/comp.log)"; falhas=$((falhas+1)); continue

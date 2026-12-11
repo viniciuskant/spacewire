@@ -7,6 +7,8 @@ TESTS_DIR="${SCRIPT_DIR}/tests"
 BUILD_DIR="${SCRIPT_DIR}/build"
 WAVES_DIR="${SCRIPT_DIR}/waves"
 SRAM_DIR="${SCRIPT_DIR}/sg13g2_sram/verilog"
+# modelos das células IHP instanciadas no RTL (rx_ds_fe), só para simulação
+CELLS="${TESTS_DIR}/models/ihp_cells.sv"
 
 VERILATOR_FLAGS="-Wall --assert --language 1800-2017 --timing \
 --trace-structs --binary -Wno-fatal -j 0 \
@@ -32,8 +34,9 @@ function cleanup {
 function run_sw_top_test {
     JOBS=$(nproc)
     echo "Executando teste sw_top"
-    verilator -DSYNTHESIS --assert --top-module tb_sw_top --build --build-jobs "${JOBS}" \
+    verilator --assert --top-module tb_sw_top --build --build-jobs "${JOBS}" \
         "${RTL_DIR}/spw_pkg.sv" \
+        "${CELLS}" \
         "${TESTS_DIR}/top/tb_sw_top.sv" \
         "${RTL_DIR}/top/sw_top.sv" \
         "${RTL_DIR}/router/lookup_arb.sv" \
@@ -80,8 +83,9 @@ function run_sw_top_test {
 function run_sw_top_tc_test {
     JOBS=$(nproc)
     echo "Executando teste sw_top_tc"
-    verilator -DSYNTHESIS --assert --top-module tb_sw_top_tc --build --build-jobs "${JOBS}" \
+    verilator --assert --top-module tb_sw_top_tc --build --build-jobs "${JOBS}" \
         -F "${RTL_DIR}/filelist.f" \
+        "${CELLS}" \
         "${TESTS_DIR}/top/tb_sw_top_tc.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_sw_top_tc +verilator+error+limit+100 ${SEED:+"+verilator+seed+${SEED}"} ${TC_ARGS:-}
@@ -101,6 +105,21 @@ function run_sw_in_ctrl_test {
         +define+FUNCTIONAL -Wno-TIMESCALEMOD \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_sw_in_ctrl
+}
+
+function run_codec_link_test {
+    echo "Executando teste codec_link"
+    verilator --top-module tb_codec_link \
+        "${RTL_DIR}/spw_pkg.sv" \
+        "${CELLS}" \
+        "${TESTS_DIR}/codec/tb_codec_link.sv" \
+        "${RTL_DIR}"/common/*.sv \
+        "${RTL_DIR}"/codec/*.sv \
+        "${RTL_DIR}"/codec/rx/*.sv \
+        "${RTL_DIR}"/codec/tx/*.sv \
+        -Wno-TIMESCALEMOD \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_codec_link
 }
 
 function run_lookup_arb_test {
@@ -179,7 +198,8 @@ function run_coded_port_zero_test {
 }
 
 ROUTER_TESTS="lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top sw_top_tc rmap_crc8 RMAP coded_port_zero"
-ALL_TESTS="${ROUTER_TESTS}"
+CODEC_TESTS="codec_link"
+ALL_TESTS="${CODEC_TESTS} ${ROUTER_TESTS}"
 
 # Roda cada teste da lista em outro processo (bash "$0" <teste>), com log em logs/<teste>.log.
 # PASS = codigo de saida 0 e nenhum "%Error" no log. Um FAIL nao interrompe os demais.
@@ -229,6 +249,9 @@ function run_suite {
 
 
 case "${nome_do_teste}" in
+    codec_link)
+        run_codec_link_test
+        ;;
     lookup_arb)
         run_lookup_arb_test
         ;;

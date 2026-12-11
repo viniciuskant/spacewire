@@ -20,8 +20,12 @@ module state_machine (
     input i_disconnect,
     input i_rx_credit_err,
 
-    // TX
+    // credit
     input i_tx_credit_err,
+
+    // TX
+    input i_tx_sent_null,
+    input i_tx_sent_fct,
 
     // outputs, all registered from `next_state`
     output reg o_tx_enable, // High in {Started, Connecting, Run}
@@ -91,14 +95,15 @@ module state_machine (
         case (state)
             LINK_ST_ERROR_RESET: begin
                 timer_en = 1'b1; 
-                if (timeout_6u4) begin
+                // [SpW] 5.5.7.2 c.1: stay here while the link is disabled
+                if (timeout_6u4 & !i_link_disable) begin
                     next_state = LINK_ST_ERROR_WAIT;
                     timer_clear = 1'b1;
                 end
             end
             LINK_ST_ERROR_WAIT: begin
                 timer_en = 1'b1;
-                if (rx_error | i_rx_got_fct | i_rx_got_nchar | i_rx_got_timecode) begin
+                if (rx_error | i_rx_got_fct | i_rx_got_nchar | i_rx_got_timecode | i_link_disable) begin
                     next_state = LINK_ST_ERROR_RESET;
                     timer_clear = 1'b1;
                 end else if (timeout_12u8) begin
@@ -108,12 +113,12 @@ module state_machine (
             end
 
             LINK_ST_READY: begin
-                if (rx_error | i_rx_got_fct | i_rx_got_nchar | i_rx_got_timecode) begin
+                if (rx_error | i_rx_got_fct | i_rx_got_nchar | i_rx_got_timecode | i_link_disable) begin
                     next_state = LINK_ST_ERROR_RESET;
                     timer_clear = 1'b1;
                 // we want to initiate communication only if it's possible to send FCTs
                 // (if we have enough space in the receive buffer)
-                end else if (link_enabled && i_rx_space_ok) begin
+                end else if (link_enabled & i_rx_space_ok) begin
                     next_state = LINK_ST_STARTED;
                     timer_clear = 1'b1;
                 end
@@ -121,10 +126,10 @@ module state_machine (
 
             LINK_ST_STARTED: begin
                 timer_en = 1'b1;
-                if (timeout_12u8 | rx_error | i_rx_got_fct | i_rx_got_nchar | i_rx_got_timecode) begin
+                if (timeout_12u8 | rx_error | i_rx_got_fct | i_rx_got_nchar | i_rx_got_timecode | i_link_disable) begin
                     next_state = LINK_ST_ERROR_RESET;
                     timer_clear = 1'b1;
-                end else if (i_rx_got_null) begin
+                end else if (i_rx_got_null & i_tx_sent_null) begin
                     next_state = LINK_ST_CONNECTING;
                     timer_clear = 1'b1;
                 end
@@ -132,10 +137,10 @@ module state_machine (
 
             LINK_ST_CONNECTING: begin
                 timer_en = 1'b1;
-                if (timeout_12u8 | rx_error | i_rx_got_nchar | i_rx_got_timecode) begin
+                if (timeout_12u8 | rx_error | i_rx_got_nchar | i_rx_got_timecode | i_link_disable) begin
                     next_state = LINK_ST_ERROR_RESET;
                     timer_clear = 1'b1;
-                end else if (i_rx_got_fct) begin
+                end else if (i_rx_got_fct & i_tx_sent_fct) begin
                     next_state = LINK_ST_RUN;
                     timer_clear = 1'b1;
                 end

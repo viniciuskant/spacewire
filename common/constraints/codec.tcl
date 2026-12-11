@@ -29,6 +29,8 @@ namespace eval spw_codec {
         set tx_cdc ${pfx}u_tx/u_cdc
         cdc::each sync_2ff_impl sync_2ff   $tx_cdc
         cdc::each afifo_impl    async_fifo $tx_cdc
+
+        set_dont_touch [get_cells ${pfx}u_rx/rx_rstn_reg*]
     }
 
     # Codec constraints:
@@ -54,17 +56,30 @@ namespace eval spw_codec {
         set rx_cdc ${pfx}u_rx/u_cdc
         cdc::each gray     sync_gray   $rx_cdc $T_RX_CLK $T_SYS_CLK
         cdc::each sync_2ff sync_2ff    $rx_cdc $T_RX_CLK $T_SYS_CLK
-        cdc::each afifo    async_afifo $rx_cdc $T_RX_CLK $T_SYS_CLK $sys_clk
+        cdc::each afifo    async_fifo $rx_cdc $T_RX_CLK $T_SYS_CLK $sys_clk
 
         # CDC: System -> TX
         set tx_cdc ${pfx}u_tx/u_cdc
         cdc::each sync_2ff sync_2ff   $tx_cdc $T_SYS_CLK $T_TX_CLK
         cdc::each afifo    async_fifo $tx_cdc $T_SYS_CLK $T_TX_CLK $tx_clk
 
+        # Line ports: top-level pads in both modes
+        set_driving_cell -lib_cell BUFJIX1 [get_ports [list $din_port $sin_port]]
+
+        # D/S skew: both pads must change within [t_min, t_max] after the clk_tx edge,
+        # so |skew(D,S)| <= t_max - t_min. The clk_tx uncertainty narrows the window that
+        # is checked to [t_min + 0.05, t_max - 0.20]. Values from the post-synthesis
+        # clk -> pad arrivals (ideal clock): move them later by the clock tree latency after CTS.
+        set t_max 0.5   ;# latest clk -> pad arrival (setup side)
+        set t_min 0.1   ;# earliest clk -> pad arrival (hold side)
+        set ds_out [get_ports [list $dout_port $sout_port]]
+        set_output_delay -max [expr {$T_TX_CLK - $t_max}] -clock $tx_clk $ds_out
+        set_output_delay -min [expr {-$t_min}]            -clock $tx_clk $ds_out
+        set_load 0.01 $ds_out
 
         # if the codec is the top level
         if {$codec eq ""} {
-            # portas que n vem do clock do sistema
+            # ports not timed against clk_sys
             set NOT_SYS_IN [get_ports {i_sys_clk i_tx_clk i_tx_rstn i_D i_S i_run_div*}]
             set SYS_IN  [remove_from_collection [all_inputs]  $NOT_SYS_IN]
             set SYS_OUT [remove_from_collection [all_outputs] [get_ports [list $dout_port $sout_port]]]
@@ -76,13 +91,10 @@ namespace eval spw_codec {
             # Synchronized TX reset arrives from a flop on clk_tx (reset_sync at the top)
             set_input_delay  [expr {0.3 * $T_TX_CLK}]  -clock $tx_clk  [get_ports i_tx_rstn]
 
-            # Line outputs: straight from the D/S flops to the pads
-            set_output_delay 1.0 -clock $tx_clk [get_ports [list $dout_port $sout_port]]
-
-            set_driving_cell -lib_cell BUFJIX1 [get_ports [list $din_port $sin_port]]
             set_load 0.01 [all_outputs]
 
-            # run_div only changes when the link is down, so we don't synchronize it.
+            # run_div can't change in Run (mem_router ignores the write) and is only
+            # used in Run, so it is stable whenever clk_tx samples it: not synchronized.
             set_false_path -from [get_ports i_run_div*]
 
             # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
@@ -91,7 +103,8 @@ namespace eval spw_codec {
 
         } else {
 
-            # run_div only changes when the link is down, so we don't synchronize it.
+            # run_div can't change in Run (mem_router ignores the write) and is only
+            # used in Run, so it is stable whenever clk_tx samples it: not synchronized.
             set_false_path -through [get_pins ${pfx}i_run_div*]
 
             # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
