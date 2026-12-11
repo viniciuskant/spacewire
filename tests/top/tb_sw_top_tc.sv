@@ -40,10 +40,6 @@ module tb_sw_top_tc;
 
     // DUT
     logic [N_PORTS:1] spw_d_i, spw_s_i, spw_d_o, spw_s_o;
-    logic tc_en_i;
-    logic [N_PORTS:1] link_error_o;
-    logic [N_PORTS:0] err_route_o;
-    logic [N_PORTS:1][2:0] link_state_o;
 
     sw_top #(
         .N_PORTS(N_PORTS),
@@ -52,16 +48,11 @@ module tb_sw_top_tc;
     ) dut (
         .clk_sys(clk_sys),
         .clk_tx(clk_tx),
-        .rst_sys_n(rst_sys_n),
-        .rst_tx_n(rst_tx_n),
-        .spw_d_i(spw_d_i),
-        .spw_s_i(spw_s_i),
-        .spw_d_o(spw_d_o),
-        .spw_s_o(spw_s_o),
-        .tc_en_i(tc_en_i),
-        .link_error_o(link_error_o),
-        .err_route_o(err_route_o),
-        .link_state_o(link_state_o)
+        .rstn(rst_sys_n),           // reset único, sincronizado dentro do sw_top
+        .i_D(spw_d_i),
+        .i_S(spw_s_i),
+        .o_D(spw_d_o),
+        .o_S(spw_s_o)
     );
 
     // Nós externos: um codec em cada porta 1..N
@@ -205,11 +196,11 @@ module tb_sw_top_tc;
     bit tc11_on = 0;                    // perdas só contadas (TC11)
     bit tc10_on = 0;                    // latência vai para a estatística do TC10
 
-    // latência (ciclos do clk_sys)
-    int     lat_n [0:1];                // 0 = sem tráfego (TC1--TC9), 1 = TC10
-    longint lat_sum [0:1];
-    int     lat_max [0:1];
-    int     lat_min [0:1];
+    // latência (ciclos do clk_sys), [tráfego][destino]
+    int     lat_n [0:1][0:1];           // tráfego: 0 = TC1--TC9, 1 = TC10; destino: 0 = nó 1 (DUT a 10 Mb/s), 1 = nós 2--N
+    longint lat_sum [0:1][0:1];
+    int     lat_max [0:1][0:1];
+    int     lat_min [0:1][0:1];
 
     function automatic void loss(input int kind, input string msg);
         loss_cnt[kind]++;
@@ -253,7 +244,7 @@ module tb_sw_top_tc;
             // sw_tc_unit: saídas iguais ao modelo
             if (dut.tc_send !== m_send)
                 fail($sformatf("sw_tc_unit: tc_send=%b, esperado %b (origem %0d, tc_reg=%0d, tc_en_i=%b)",
-                               dut.tc_send, m_send, m_src, m_reg, tc_en_i));
+                               dut.tc_send, m_send, m_src, m_reg, dut.u_tc.tc_en_i));
             if (dut.tc_tx !== m_val)
                 fail($sformatf("sw_tc_unit: tc_tx=0x%02h, esperado 0x%02h", dut.tc_tx, m_val));
             if (dut.tc_reg !== m_reg)
@@ -309,7 +300,7 @@ module tb_sw_top_tc;
             if (got) begin
                 m_src = src;
                 m_rec = rec_in[src];
-                if (v[5:0] == 6'(m_reg + 6'd1) && tc_en_i === 1'b1) begin
+                if (v[5:0] == 6'(m_reg + 6'd1) && dut.u_tc.tc_en_i === 1'b1) begin
                     m_send = dut.link_run_codec & ~port_bit(src);
                     m_val  = v;
                 end
@@ -336,13 +327,15 @@ module tb_sw_top_tc;
                         n_dlv++;
                         if (!tc11_on) begin
                             int b;
+                            int g;
                             int l;
                             b = tc10_on ? 1 : 0;
+                            g = (p == 1) ? 0 : 1;
                             l = cyc - r.t;
-                            lat_n[b]++;
-                            lat_sum[b] += longint'(l);
-                            if (l > lat_max[b]) lat_max[b] = l;
-                            if (l < lat_min[b]) lat_min[b] = l;
+                            lat_n[b][g]++;
+                            lat_sum[b][g] += longint'(l);
+                            if (l > lat_max[b][g]) lat_max[b][g] = l;
+                            if (l < lat_min[b][g]) lat_min[b][g] = l;
                         end
                     end
                 end
@@ -410,9 +403,14 @@ module tb_sw_top_tc;
         n_tick[p] = 1'b0;
     endtask
 
+    // TC_EN pela escrita RMAP no 0x107 (byte 0x41C); confere a resposta e o valor no sw_tc_unit
     task automatic set_tc_en(input logic en);
-        @(posedge clk_sys); #2;
-        tc_en_i = en;
+        int bad;
+        bad = n_rmap_bad;
+        rmap_write_wait(32'h107 << 2, 32'(en), $sformatf("TC_EN = %b", en));
+        if (n_rmap_bad != bad || dut.u_tc.tc_en_i !== en)
+            fail($sformatf("TC_EN = %b pelo RMAP: %0d resposta(s) com erro, tc_en_i=%b",
+                           en, n_rmap_bad - bad, dut.u_tc.tc_en_i));
     endtask
 
     function automatic int tc_pending();
@@ -836,14 +834,15 @@ module tb_sw_top_tc;
         loss_name[2] = "slot do DUT cheio";
         loss_name[3] = "DUT -> nó";
         for (int i = 0; i < 4; i++) loss_cnt[i] = 0;
-        for (int b = 0; b < 2; b++) begin lat_n[b] = 0; lat_sum[b] = 0; lat_max[b] = 0; lat_min[b] = 1 << 30; end
+        for (int b = 0; b < 2; b++) for (int g = 0; g < 2; g++) begin
+            lat_n[b][g] = 0; lat_sum[b][g] = 0; lat_max[b][g] = 0; lat_min[b][g] = 1 << 30;
+        end
         for (int s = 1; s <= N_PORTS; s++) for (int d = 1; d <= N_PORTS; d++) next_seq[s][d] = 0;
         for (int p = 1; p <= N_PORTS; p++) begin n_tc[p] = '0; got_cyc[p] = -1; rx_mark[p] = 0; end
         d11[0] = 1; d11[1] = 2; d11[2] = 5; d11[3] = 10; d11[4] = 20; d11[5] = 50; d11[6] = 100;
 
         rst_sys_n    = 1'b0;
         rst_tx_n     = 1'b0;
-        tc_en_i      = 1'b1;
         n_tick       = '0;
         n_link_dis   = '0;
         n_link_start = 1'b0;
@@ -866,11 +865,38 @@ module tb_sw_top_tc;
         pass_fail("Links 1..N em Run", all_ok, $sformatf("%0d ciclos", t));
 
         // configuração pelo RMAP: lógico 0x20 (caminho da resposta) e velocidade das portas do DUT
+        // RUN_DIV só é aceito com o link fora de Run: a porta 1 (caminho do RMAP) fica no reset, 10 Mb/s
         begin
+            bit    ok_b;
+            string msg_b;
             rmap_write_wait(32'h20 << 2, 32'd1, "tabela[0x20] = 1");
-            for (int p = 1; p <= N_PORTS; p++)
+
+            // porta 1 em Run: RUN_DIV = 9 (start, auto) é ignorado
+            rmap_write_wait(32'h1 << 2, (32'd9 << 4) | 32'h6, "porta 1: RUN_DIV=9 em Run");
+            tick(200);
+            pass_fail("RUN_DIV ignorado com o link em Run", dut.u_mem.run_divs[1] == 7'd19 && dut.link_run[1] === 1'b1,
+                      $sformatf("porta 1: RUN_DIV=%0d (esperado 19), link_run=%b", dut.u_mem.run_divs[1], dut.link_run[1]));
+
+            // portas 2..N: LINK_DISABLE = 1 com os mesmos campos, espera sair de Run; depois RUN_DIV novo e religa
+            ok_b  = 1;
+            msg_b = "";
+            for (int p = 2; p <= N_PORTS; p++) begin
+                int t_dn;
+                int t_up;
+                rmap_write_wait(32'(p) << 2, (32'(dut.u_mem.run_divs[p]) << 4) | 32'h7,
+                                $sformatf("porta %0d: LINK_DISABLE=1", p));
+                t_dn = 0;
+                while (dut.link_run[p] !== 1'b0 && t_dn < 20000) begin tick(); t_dn++; end
                 rmap_write_wait(32'(p) << 2, (32'(cfg_run_div) << 4) | 32'h6,
                                 $sformatf("porta %0d: RUN_DIV=%0d", p, cfg_run_div));
+                t_up = 0;
+                while ((dut.link_run[p] !== 1'b1 || n_link_run[p] !== 1'b1) && t_up < 50000) begin tick(); t_up++; end
+                if (t_dn >= 20000 || dut.u_mem.run_divs[p] != 7'(cfg_run_div) ||
+                    dut.link_run[p] !== 1'b1 || n_link_run[p] !== 1'b1) ok_b = 0;
+                msg_b = $sformatf("%s porta %0d: RUN_DIV=%0d, fora de Run %0d e de volta em Run %0d ciclos depois da resposta;",
+                                  msg_b, p, dut.u_mem.run_divs[p], t_dn, t_up);
+            end
+            pass_fail("RUN_DIV aceito fora de Run e portas 2..N de volta a Run", ok_b, msg_b);
         end
         tick(200);
         pass_fail("Configuração pelo RMAP", n_rmap_ok == n_rmap_exp && n_rmap_bad == 0,
@@ -920,18 +946,20 @@ module tb_sw_top_tc;
             exp_reg = int'(v[5:0]);
         end
 
-        // TC6: tc_en_i = 0 não repassa, mas atualiza o tc_reg
-        $display("--- TC6 tc_en_i ---");
+        // TC6: TC_EN (0x107) = 0 não repassa, mas atualiza o tc_reg; reset é 1 (TC1--TC5 repassaram sem escrita)
+        $display("--- TC6 TC_EN ---");
+        pass_fail("TC6 TC_EN = 1 depois do reset", dut.u_tc.tc_en_i === 1'b1 && n_fwd > 0,
+                  $sformatf("tc_en_i=%b, %0d repasses sem escrever no 0x107", dut.u_tc.tc_en_i, n_fwd));
         set_tc_en(1'b0);
         v = nxt(2'b00);
-        tc_case("TC6 tc_en_i=0: não repassa, tc_reg atualiza", 1, v, '0, int'(v[5:0]));
+        tc_case("TC6 TC_EN=0: não repassa, tc_reg atualiza", 1, v, '0, int'(v[5:0]));
         exp_reg = int'(v[5:0]);
         v = nxt(2'b00);
-        tc_case("TC6 tc_en_i=0: segundo valor também não", 1, v, '0, int'(v[5:0]));
+        tc_case("TC6 TC_EN=0: segundo valor também não", 1, v, '0, int'(v[5:0]));
         exp_reg = int'(v[5:0]);
         set_tc_en(1'b1);
         v = nxt(2'b00);
-        tc_case("TC6 tc_en_i religado: repassa", 1, v, ALL_PORTS & ~port_bit(1), int'(v[5:0]));
+        tc_case("TC6 TC_EN religado: repassa", 1, v, ALL_PORTS & ~port_bit(1), int'(v[5:0]));
         exp_reg = int'(v[5:0]);
 
         // TC7: porta 3 caída pelo link_disable do nó 3
@@ -1096,12 +1124,25 @@ module tb_sw_top_tc;
         pass_fail("Monitores: nada pendente no fim", tc_pending() == 0, $sformatf("%0d pendentes", tc_pending()));
 
         // medidas
-        for (int b = 0; b < 2; b++)
-            $display("MEDIDA latência %s: %0d entregas, mínima %0d, média %.1f, máxima %0d ciclos de clk_sys (%0d ns máx.)",
-                     (b == 0) ? "sem tráfego (TC1--TC9)" : "com tráfego (TC10)",
-                     lat_n[b], (lat_n[b] > 0) ? lat_min[b] : 0,
-                     (lat_n[b] > 0) ? real'(lat_sum[b]) / real'(lat_n[b]) : 0.0,
-                     lat_max[b], lat_max[b] * 20);
+        // por destino e o total de cada condição
+        for (int b = 0; b < 2; b++) begin
+            int     n, mn, mx;
+            longint s;
+            n = 0; s = 0; mn = 1 << 30; mx = 0;
+            for (int g = 0; g < 3; g++) begin
+                if (g < 2) begin
+                    n = lat_n[b][g]; s = lat_sum[b][g]; mn = lat_min[b][g]; mx = lat_max[b][g];
+                end else begin
+                    n = lat_n[b][0] + lat_n[b][1]; s = lat_sum[b][0] + lat_sum[b][1];
+                    mn = (lat_min[b][0] < lat_min[b][1]) ? lat_min[b][0] : lat_min[b][1];
+                    mx = (lat_max[b][0] > lat_max[b][1]) ? lat_max[b][0] : lat_max[b][1];
+                end
+                $display("MEDIDA latência %s, %s: %0d entregas, mínima %0d, média %.1f, máxima %0d ciclos de clk_sys (%0d ns máx.)",
+                         (b == 0) ? "sem tráfego (TC1--TC9)" : "com tráfego (TC10)",
+                         (g == 0) ? "destino nó 1  " : (g == 1) ? "destino nós 2+" : "total         ",
+                         n, (n > 0) ? mn : 0, (n > 0) ? real'(s) / real'(n) : 0.0, mx, mx * 20);
+            end
+        end
         begin
             int  dmin;
             bit  clean;
