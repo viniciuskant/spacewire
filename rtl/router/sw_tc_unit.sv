@@ -21,11 +21,11 @@ module sw_tc_unit #(
 
     // regs
     logic [5:0]       tc_reg_q;   // último tempo visto
-    logic [7:0]       tc_val_q;   // time-code a enviar (flags + tempo)
+    logic [7:0]       tc_val_q;   // time-code a enviar (flags 00 + tempo)
     logic [N_PORTS:1] tc_send_q;  // pulso de envio por porta
 
-    // escolha: menor porta com tc_got
-    logic          got;           // alguma porta recebeu = 1
+    // escolha: menor porta com tc_got e flags 00; código de interrupção (flags != 00) é ignorado ([SpW] 5.6.5.1 b)
+    logic          got;           // alguma porta recebeu time-code (flags 00) = 1
     logic [PW-1:0] src;           // porta escolhida (1--N)
     logic [7:0]    v;             // valor da porta escolhida
 
@@ -34,7 +34,7 @@ module sw_tc_unit #(
         src = '0;
         v   = '0;
         for (int i = N_PORTS; i >= 1; i--) begin  // de cima para baixo (menor vence)
-            if (tc_got_i[i]) begin
+            if (tc_got_i[i] && tc_rx_i[i][7:6] == 2'b00) begin
                 got = 1'b1;
                 src = PW'(unsigned'(i));
                 v   = tc_rx_i[i];
@@ -62,7 +62,7 @@ module sw_tc_unit #(
         end else begin
             tc_send_q <= '0;
             if (got) begin
-                tc_reg_q <= v[5:0];               // sempre
+                tc_reg_q <= v[5:0];               // sempre (só flags 00)
                 if (is_next && tc_en_i) begin     // novo: repassa
                     tc_val_q  <= v;
                     tc_send_q <= fwd_sel;

@@ -79,6 +79,18 @@ function run_sw_top_test {
 }
 
 
+# Time-codes pelo sw_top: um nó externo em cada porta, casos TC1--TC11 (SEED=<n>, TC_ARGS=<plusargs>)
+function run_sw_top_tc_test {
+    JOBS=$(nproc)
+    echo "Executando teste sw_top_tc"
+    verilator --assert --top-module tb_sw_top_tc --build --build-jobs "${JOBS}" \
+        -F "${RTL_DIR}/filelist.f" \
+        "${CELLS}" \
+        "${TESTS_DIR}/top/tb_sw_top_tc.sv" \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_sw_top_tc +verilator+error+limit+100 ${SEED:+"+verilator+seed+${SEED}"} ${TC_ARGS:-}
+}
+
 function run_sw_in_ctrl_test {
     echo "Executando teste sw_in_ctrl"
     verilator --top-module tb_sw_in_ctrl \
@@ -185,7 +197,7 @@ function run_coded_port_zero_test {
     ./obj_dir/Vtb_coded_port_zero
 }
 
-ROUTER_TESTS="lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero"
+ROUTER_TESTS="lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top sw_top_tc rmap_crc8 RMAP coded_port_zero"
 CODEC_TESTS="codec_link"
 ALL_TESTS="${CODEC_TESTS} ${ROUTER_TESTS}"
 
@@ -254,6 +266,9 @@ case "${nome_do_teste}" in
         ;;
     sw_top)
         run_sw_top_test
+        ;;
+    sw_top_tc)
+        run_sw_top_tc_test
         ;;
     rmap_crc8)
         run_rmap_crc8_test

@@ -27,7 +27,7 @@ fi
 #Trava a semente, conferir router depois
 SEED=${SEED:-2} 
 
-TESTS="${*:-codec_link lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top rmap_crc8 RMAP coded_port_zero}"
+TESTS="${*:-codec_link lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top sw_top_tc rmap_crc8 RMAP coded_port_zero}"
 
 # Todo RTL do roteador + modelo funcional da SRAM do mem_router
 SRAM="$REPO"/sg13g2_sram/verilog

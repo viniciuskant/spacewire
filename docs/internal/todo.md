@@ -50,7 +50,7 @@
   reset (asynchronous by design).
 - [ ] **Formal property checking** (VC Formal) of the codec assertion blocks, e.g.
   `rtl/codec/rx/rx_link_mon.sv`.
-- [ ] Run `tools/vcs/run_router_vcs.sh` with the new cell models and without `SYNTHESIS`.
+- [X] Run `tools/vcs/run_router_vcs.sh` with the new cell models and without `SYNTHESIS`.
 - [ ] `LINT-33` in `rx`: `i_sys_rstn` drives both `i_rx_hard_rstn` and `i_sys_rstn` of
   `u_cdc`, and `cdc_sys_timecode_valid` feeds `i_sys_timecode_read`. Confirm both are intended.
 
