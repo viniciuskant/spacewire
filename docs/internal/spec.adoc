@@ -299,7 +299,7 @@ read port (<<mem-impl>>), so the N+1 inputs take turns.
 [[RTR-TC-004]]RTR-TC-004:: A valid time-code shall be sent through every port in Run except the one it arrived on, when `TC_EN` = 1 (<<router-regs>>).
 [[RTR-TC-005]]RTR-TC-005:: Invalid time-codes shall not be forwarded. This stops time-codes from circulating around network loops.
 [[RTR-TC-006]]RTR-TC-006:: If several ports receive a time-code in the same cycle, the lowest-numbered port's time-code shall be processed and the others ignored.
-[[RTR-TC-007]]RTR-TC-007:: Broadcast codes with control flags other than `00` (interrupt and interrupt acknowledgement codes) shall be ignored: not forwarded, and the time-code register left unchanged ([SpW] 5.6.5.1 b). *[RTL pending]*
+[[RTR-TC-007]]RTR-TC-007:: Broadcast codes with control flags other than `00` (interrupt and interrupt acknowledgement codes) shall be ignored: not forwarded, and the time-code register left unchanged ([SpW] 5.6.5.1 b).
 [[RTR-TC-008]]RTR-TC-008:: Port 0 shall neither send nor receive time-codes.
 
 == Configuration port and RMAP
@@ -557,7 +557,6 @@ Requirements the RTL does not meet yet, and the change each one needs.
 |<<RTR-RTE-003>>, <<RTR-REG-020>>, <<RTR-REG-021>> |`mem_router`: `VALID` bit and port 0 in table writes. `lookup_arb`: carry `VALID` and `DELETE_HDR`. `sw_in_ctrl`: treat `VALID` = 0 as no route
 |<<RTR-RTE-004>> |`sw_in_ctrl`: delete the header when the entry's `DELETE_HDR` = 1
 |<<RTR-RTE-011>>, <<RTR-REG-010>>, <<RTR-REG-011>> |`mem_router`: new port word layout, `ROUTE_ERR` from `err_route`, `LINK_RUN`
-|<<RTR-TC-007>> |`sw_tc_unit`: ignore codes with flags other than `00`
 |<<RTR-CFG-012>> |`RMAP`: a non-zero extended address jumps to the end of packet without an error code, so the reply status is wrong. Reply with status 10
 |<<RTR-CFG-013>> |`RMAP`: check start + length, not only the start address
 |<<RTR-CFG-016>> |`RMAP`: add `0x103` and `0x104` to the read-only list

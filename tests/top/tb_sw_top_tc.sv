@@ -289,9 +289,11 @@ module tb_sw_top_tc;
                         repeat (k) void'(src_q[p].pop_front());
                         rec_in[p] = src_q[p].pop_front();
                     end
-                    got = 1'b1;
-                    src = p;
-                    v   = dut.tc_rx[p];
+                    if (dut.tc_rx[p][7:6] == 2'b00) begin   // flags != 00: rastreado, mas não disputa a escolha
+                        got = 1'b1;
+                        src = p;
+                        v   = dut.tc_rx[p];
+                    end
                 end
             end
 
@@ -940,13 +942,15 @@ module tb_sw_top_tc;
         $display("--- TC4 valor repetido ---");
         tc_case("TC4 repetido (11 de novo)", 1, 8'd11, '0, 11);
 
-        // TC5: flags 00, 01, 10, 11 no byte repassado
+        // TC5: flags 01, 10, 11 com o valor seguinte não repassam nem mudam o tc_reg; depois 00 repassa
         $display("--- TC5 flags ---");
-        for (int f = 0; f < 4; f++) begin
+        for (int f = 1; f < 4; f++) begin
             v = nxt(2'(f));
-            tc_case($sformatf("TC5 flags %02b", 2'(f)), 1, v, ALL_PORTS & ~port_bit(1), int'(v[5:0]));
-            exp_reg = int'(v[5:0]);
+            tc_case($sformatf("TC5 flags %02b: ignorado, tc_reg mantido", 2'(f)), 1, v, '0, exp_reg);
         end
+        v = nxt(2'b00);
+        tc_case("TC5 flags 00 com o mesmo valor: repassa", 1, v, ALL_PORTS & ~port_bit(1), int'(v[5:0]));
+        exp_reg = int'(v[5:0]);
 
         // TC6: TC_EN (0x107) = 0 não repassa, mas atualiza o tc_reg; reset é 1 (TC1--TC5 repassaram sem escrita)
         $display("--- TC6 TC_EN ---");
@@ -1040,7 +1044,7 @@ module tb_sw_top_tc;
             tick(500);
             t0 = n_fwd;
             for (int i = 0; i < cfg_tc10_n; i++) begin
-                v = nxt(2'(i % 4));
+                v = nxt(2'b00);
                 sent10.push_back(v);
                 send_tc(2, v);
                 exp_reg = int'(v[5:0]);

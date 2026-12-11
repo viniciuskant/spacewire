@@ -124,7 +124,7 @@ module tb_sw_tc_unit;
             m_send = '0;
             m_src  = 0;
             p      = 0;
-            for (int i = N4; i >= 1; i--) if (got4[i]) p = i;
+            for (int i = N4; i >= 1; i--) if (got4[i] && rx4[i][7:6] == 2'b00) p = i;   // flags != 00: ignorado
             if (p != 0) begin
                 v = rx4[p];
                 if (v[5:0] == 6'(m_reg + 6'd1) && en4) begin
@@ -148,7 +148,7 @@ module tb_sw_tc_unit;
                 end
             end
             m_src8 = 0;
-            for (int i = N8; i >= 1; i--) if (got8[i]) m_src8 = i;
+            for (int i = N8; i >= 1; i--) if (got8[i] && rx8[i][7:6] == 2'b00) m_src8 = i;
             m_run8 = run8;
             mon_cycles++;
         end
@@ -217,18 +217,21 @@ module tb_sw_tc_unit;
         check4("T7 portas 2 e 3 juntas: só a 2 (pulso para 1,3,4)", 4'b1101, 8'd2, 6'd2);
         check_quiet4("T7 porta 3 ignorada (sem segundo pulso)");
 
-        // 8. Flags repassadas como vieram
-        rx_tc4(1, 8'd6);
-        check4("T8 reg=6 (salto, sem pulso)", 4'b0000, 8'd2, 6'd6);
-        tick();
-        rx_tc4(1, 8'b11_000111);
-        check4("T8 flags 11 repassadas", 4'b1110, 8'b11_000111, 6'd7);
+        // 8. Flags 01, 10, 11 com o valor seguinte (3): ignorados, sem pulso e tc_reg não muda; 00 repassa
+        rx_tc4(1, 8'b01_000011);
+        check4("T8 flags 01 ignorado: sem pulso, reg=2", 4'b0000, 8'd2, 6'd2);
+        rx_tc4(1, 8'b10_000011);
+        check4("T8 flags 10 ignorado: sem pulso, reg=2", 4'b0000, 8'd2, 6'd2);
+        rx_tc4(1, 8'b11_000011);
+        check4("T8 flags 11 ignorado: sem pulso, reg=2", 4'b0000, 8'd2, 6'd2);
+        rx_tc4(1, 8'd3);
+        check4("T8 flags 00 com o mesmo valor -> repassa para 2,3,4", 4'b1110, 8'd3, 6'd3);
         check_quiet4("T8 pulso de 1 ciclo");
 
         // 9. Repasse desligado
         en4 = 1'b0;
         rx_tc4(1, 8'd8);
-        check4("T9 tc_en=0: sem pulso, reg=8, tx mantido", 4'b0000, 8'b11_000111, 6'd8);
+        check4("T9 tc_en=0: sem pulso, reg=8, tx mantido", 4'b0000, 8'd3, 6'd8);
         check_quiet4("T9 continua sem pulso");
         en4 = 1'b1;
 
@@ -258,10 +261,37 @@ module tb_sw_tc_unit;
         pass_fail("T11 N=8 pulso de 1 ciclo", send8 === '0, $sformatf("send8=%b", send8));
         repeat (2) tick();
 
+        // 12. Mesmo ciclo com código de interrupção: a escolha só considera flags 00 (reg=3 depois do T10)
+        got4[2] = 1'b1; rx4[2] = 8'b10_000100;
+        got4[3] = 1'b1; rx4[3] = 8'd4;
+        tick();
+        got4 = '0;
+        check4("T12 porta 2 (flags 10) e 3 (flags 00) juntas: vence a 3 (pulso para 1,2,4)", 4'b1011, 8'd4, 6'd4);
+        check_quiet4("T12 porta 2 ignorada (sem segundo pulso)");
+        got4[1] = 1'b1; rx4[1] = 8'b01_000101;
+        got4[4] = 1'b1; rx4[4] = 8'd5;
+        tick();
+        got4 = '0;
+        check4("T12 porta 1 (flags 01) e 4 (flags 00) juntas: vence a 4 (pulso para 1,2,3)", 4'b0111, 8'd5, 6'd5);
+        check_quiet4("T12 pulso de 1 ciclo");
+        got4[1] = 1'b1; rx4[1] = 8'b11_000110;
+        got4[2] = 1'b1; rx4[2] = 8'b10_000110;
+        tick();
+        got4 = '0;
+        check4("T12 portas 1 e 2 só com flags != 00: nada muda", 4'b0000, 8'd5, 6'd5);
+        got8[1] = 1'b1; rx8[1] = 8'b01_000010;   // dut8 com reg=1 (T11)
+        got8[5] = 1'b1; rx8[5] = 8'd2;
+        tick();
+        got8 = '0;
+        pass_fail("T12 N=8 porta 1 (flags 01) e 5 (flags 00): vence a 5",
+                  send8 === 8'b1110_1111 && tx8 === 8'd2 && reg8 === 6'd2,
+                  $sformatf("send8=%b tx8=%0d reg8=%0d", send8, tx8, reg8));
+        repeat (2) tick();
+
         // Monitor
         pass_fail("Monitor modelo / origem / Run / pulso de 1 ciclo",
-                  mon_err == 0 && mon_cycles > 0 && n_pulse4 == 9,
-                  $sformatf("%0d ciclos checados, %0d pulsos (esperado 9), %0d erros",
+                  mon_err == 0 && mon_cycles > 0 && n_pulse4 == 11,
+                  $sformatf("%0d ciclos checados, %0d pulsos (esperado 11), %0d erros",
                             mon_cycles, n_pulse4, mon_err));
 
         // Resumo
