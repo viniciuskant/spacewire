@@ -1,5 +1,6 @@
 set DC_DIR $::env(DC_DIR)
 set SCRIPTS_DIR "${DC_DIR}/scripts_spw"
+set PDK_CONFIG $::env(PDK_CONFIG)
 
 source "${SCRIPTS_DIR}/dc_setup.tcl"
 

@@ -83,7 +83,7 @@ if {![file exists $work_path]} {
 file copy "${DC_DIR}/scripts_spw" $SNAPSHOT_DIR/
 file copy "${RTL_DIR}"        $SNAPSHOT_DIR/
 
-set_host_options -max_cores 4
+set_host_options -max_cores 8
 report_host_options
 
 

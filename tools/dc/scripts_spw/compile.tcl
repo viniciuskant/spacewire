@@ -26,7 +26,7 @@ set_verification_top
 
 #compile_ultra -no_autoungroup -scan
 #compile_ultra -no_autoungroup -gate_clock 
-compile_ultra -no_autoungroup
+compile_ultra -spg -no_autoungroup -gate_clock 
 
 # DFT I
 #create_test_protocol -infer_clock -infer_asynch
@@ -69,6 +69,6 @@ report_port                       > $REPORTS_DIR/3_report_port.rpt
 check_design
 write_file -format ddc -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.ddc
 write_file -format verilog -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.v
-
+write_sdc ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.sdc
 
 

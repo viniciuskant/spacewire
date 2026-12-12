@@ -27,6 +27,8 @@ set_clock_gating_style -sequential_cell latch \
 
 compile_ultra -spg -no_autoungroup -gate_clock 
 
+# TODO essa linha veio do codec.tcl, pois ela lida antes impede que as células sejam mapeadas
+set_dont_touch [get_cells -hierarchical *rx_rstn_reg*]
 
 # DFT I
 #create_test_protocol -infer_clock -infer_asynch
@@ -69,6 +71,5 @@ report_port                       > $REPORTS_DIR/port.rpt
 check_design
 write_file -format ddc -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.ddc
 write_file -format verilog -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.v
-
-
+write_sdc ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.sdc
 

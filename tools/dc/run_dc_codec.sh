@@ -14,6 +14,6 @@ mkdir -p "$TMP_DIR"
 echo ">> Running Synthesis..."
 cd "$TMP_DIR"
 
-dc_shell -f "$SCRIPTS_DIR/dc_top.tcl" 2>&1 | tee -i syn.log
+dcnxt_shell -topo -f "$SCRIPTS_DIR/dc_top.tcl" -gui 2>&1 | tee -i syn.log
 
 echo ">> Synthesis Done!"

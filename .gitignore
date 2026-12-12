@@ -39,8 +39,7 @@ Guides/
 
 sim/claude
 sim/gemini
-tools/vcs/work
-tools/verilator/work
+work/
 .tmp/
 *.tmp
 out_data/
@@ -59,6 +58,7 @@ lc_output.txt
 common/pdk/ihp130/sg13g2_sram/db/
 common/pdk/ihp130/sg13g2_sram/ndm
 common/pdk/ihp130/sg13g2_sram/gds/
+common/pdk/ihp130/sg13g2_sram/sram_mw
 
 common/pdk/ihp130/ihp_sg13g2_mw/
 common/pdk/ihp130/ihp_sg13g2_mw.wtdSet.script
