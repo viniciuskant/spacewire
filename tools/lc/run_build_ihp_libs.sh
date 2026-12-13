@@ -15,6 +15,7 @@ export SRAM_BASE="$PROJECT_ROOT/common/pdk/ihp130/sg13g2_sram"
 export TECH_LEF="$PDK_BASE/ixc013g2ng_stdcell/lef/ixc013g2ng_tech.lef"
 export STDCELL_LEF="$PDK_BASE/ixc013g2ng_stdcell/lef/ixc013g2ng_stdcell_v5p7.lef"
 export IOCELL_LEF="$PDK_BASE/ixc013g2_iocell/lef/ixc013g2_iocell_v5p8.lef"
+export STDCELL_DB="$PDK_BASE/ixc013g2ng_stdcell/db/ixc013g2ng_stdcell_slow_1p08V_125C.db" # TODO tem que seguir o do setup
 
 # SRAM CONFIGURATION
 # Somente macros utilizados pelo projeto

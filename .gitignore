@@ -64,6 +64,15 @@ common/pdk/ihp130/ihp_sg13g2_mw/
 common/pdk/ihp130/ihp_sg13g2_mw.wtdSet.script
 common/pdk/ihp130/ihp_sg13g2_tech.tf
 
+
+/common/pdk/ihp130/ihp_sg13g2_mw.tf_replaced
+/common/pdk/ihp130/ihp_sg13g2_mw.wtdSet.script
+/common/pdk/ihp130/ihp_sg13g2.ndm
+/common/pdk/ihp130/ihp_sg13g2_ndm
+/common/pdk/ihp130/ihp_sg13g2_sram.ndm
+/common/pdk/ihp130/ihp_sg13g2_sram_ndm
+/common/pdk/ihp130/ihp_sg13g2_tech.tf
+
 # PDK build
 tools/lc/build
 
