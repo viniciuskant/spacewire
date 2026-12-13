@@ -62,6 +62,8 @@ analyze_datapath_extraction       > $REPORTS_DIR/3_inc_compile_datapath_extracti
 
 report_port                       > $REPORTS_DIR/3_report_port.rpt
 
+report_area -hierarchy > $REPORTS_DIR/area_full.rpt
+
 ######################################################
 ## Outputs
 ######################################################

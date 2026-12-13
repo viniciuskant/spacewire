@@ -15,10 +15,16 @@ set VCS_DIR $::env(VCS_DIR)
 set PDK_MACRO $::env(PDK_MACRO)
 set DESIGN sw_top
 
+# design setting
+set N_PORTS 4
+
+#########
+
+
 # output dir
 set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
 
-set RUN_DIR "${DC_DIR}/runs/spw_$RUN_NAME"
+set RUN_DIR "${DC_DIR}/runs/spw_${RUN_NAME}_N_PORTS_${N_PORTS}"
 
 set REPORTS_DIR  "$RUN_DIR/reports/"
 set OUTPUTS_DIR  "$RUN_DIR/outputs"
@@ -28,8 +34,7 @@ set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
 set CURRENT_RUN "$DC_DIR/current_run_spw"
 
-# design setting
-set DESIGN $DESIGN
+
 
 
 # Seleciona o setup correspondente ou aborta com erro
@@ -83,7 +88,7 @@ if {![file exists $work_path]} {
 file copy "${DC_DIR}/scripts_spw" $SNAPSHOT_DIR/
 file copy "${RTL_DIR}"        $SNAPSHOT_DIR/
 
-set_host_options -max_cores 8
+set_host_options -max_cores 16
 report_host_options
 
 
