@@ -106,3 +106,5 @@ venv
 env
 *.csv
 *.png
+
+utils/results/
