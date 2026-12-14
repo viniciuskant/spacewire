@@ -15,10 +15,8 @@ set VCS_DIR $::env(VCS_DIR)
 set PDK_MACRO $::env(PDK_MACRO)
 set DESIGN sw_top
 
-# design setting
-set N_PORTS 4
-
-#########
+########## design setting ##########
+set N_PORTS 32
 
 
 # output dir
@@ -58,7 +56,6 @@ switch -exact $PDK_MACRO {
 
 set_app_var compile_seqmap_propagate_high_effort false
 set_app_var enable_recovery_removal_arcs true
-
 
 
 if {[file exists $RUN_DIR]} {
