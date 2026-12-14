@@ -99,3 +99,10 @@ qor.rpt
 stdcell_ws*
 FRAM/
 CEL/
+
+
+# python
+venv
+env
+*.csv
+*.png
