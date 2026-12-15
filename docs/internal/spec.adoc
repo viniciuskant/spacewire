@@ -140,7 +140,7 @@ A requirement that the current RTL does not meet yet is marked
 |===
 
 [[RTR-GEN-001]]RTR-GEN-001:: The router shall work for any `N_PORTS` from 2 to 31 without RTL changes.
-[[RTR-GEN-002]]RTR-GEN-002:: `DESIGN_ID`, `VERSION_MAJOR`, `VERSION_MINOR`, `MANUFACTURER_ID` and `RST_DEST_KEY` shall be top-level parameters. *[RTL pending]*
+[[RTR-GEN-002]]RTR-GEN-002:: `DESIGN_ID`, `VERSION_MAJOR`, `VERSION_MINOR`, `MANUFACTURER_ID` and `RST_DEST_KEY` shall be top-level parameters. *[RTL pending]* for `RST_DEST_KEY`.
 
 == Interfaces
 
@@ -331,7 +331,7 @@ The command field is bits [5:2] of the RMAP instruction: write, verify, reply, i
 [[RTR-CFG-013]]RTR-CFG-013:: Every word of an access shall be in the map, word addresses `0x000` to `0x109`. A read incrementing whose last word is above `0x109` shall be rejected with status 10. *[RTL pending]*
 [[RTR-CFG-014]]RTR-CFG-014:: A write shall only be applied after the complete data and a correct data CRC have been received (verify before write).
 [[RTR-CFG-015]]RTR-CFG-015:: Read-modify-write shall write `(data & mask) | (old & ~mask)` and reply with the old value.
-[[RTR-CFG-016]]RTR-CFG-016:: Writes and read-modify-writes to the read-only router registers (`0x100`, `0x101`, `0x103`, `0x104`, `0x105`) shall be rejected with status 10. *[RTL pending]* for `0x103`, `0x104`.
+[[RTR-CFG-016]]RTR-CFG-016:: Writes and read-modify-writes to the read-only router registers (`0x100`, `0x101`, `0x103`, `0x104`, `0x105`) shall be rejected with status 10.
 [[RTR-CFG-017]]RTR-CFG-017:: Writes to unimplemented words (holes) and to read-only bits of the port words shall succeed with no effect.
 [[RTR-CFG-018]]RTR-CFG-018:: The reply address length field (0 to 3, so 0 to 12 bytes of reply path) shall be accepted for every command. *[RTL pending]*: writes are rejected unless the field is 1.
 
@@ -469,7 +469,7 @@ can no longer mean "no route".
 |`0x109` |`DESTINATION_KEY` |rw |[7:0] RMAP destination key |`RST_DEST_KEY`
 |===
 
-[[RTR-REG-030]]RTR-REG-030:: The router registers shall behave as in the table above. *[RTL pending]*: today all ten are plain storage, only `DESTINATION_KEY` has an effect, and their reset values are written by the RMAP reset sweep.
+[[RTR-REG-030]]RTR-REG-030:: The router registers shall behave as in the table above. *[RTL pending]* for `0x103`: `ERROR_ACTIVE` reads 0 until the new port word layout (<<RTR-REG-010>>) is in.
 [[RTR-REG-031]]RTR-REG-031:: `ERROR_ACTIVE` shall let software find the ports with errors in one read. It is cleared through each port's `ERR_CLR`.
 
 == Memory implementation [[mem-impl]]
@@ -552,14 +552,13 @@ Requirements the RTL does not meet yet, and the change each one needs.
 |===
 |Requirement |RTL change
 
-|<<RTR-GEN-002>> |Add the identity and key parameters to `sw_top`, `mem_router` and `RMAP`
+|<<RTR-GEN-002>> |Add the `RST_DEST_KEY` parameter to `sw_top` and `RMAP` (the reset value is a constant in `RMAP` today)
 |<<RTR-PORT-011>> to <<RTR-PORT-013>> |Codec: output the error cause (disconnect, parity, ESC, credit or RX FIFO overflow). `mem_router`: four sticky cause bits
 |<<RTR-RTE-003>>, <<RTR-REG-020>>, <<RTR-REG-021>> |`mem_router`: `VALID` bit and port 0 in table writes. `lookup_arb`: carry `VALID` and `DELETE_HDR`. `sw_in_ctrl`: treat `VALID` = 0 as no route
 |<<RTR-RTE-004>> |`sw_in_ctrl`: delete the header when the entry's `DELETE_HDR` = 1
 |<<RTR-RTE-011>>, <<RTR-REG-010>>, <<RTR-REG-011>> |`mem_router`: new port word layout, `ROUTE_ERR` from `err_route`, `LINK_RUN`
 |<<RTR-CFG-012>> |`RMAP`: a non-zero extended address jumps to the end of packet without an error code, so the reply status is wrong. Reply with status 10
 |<<RTR-CFG-013>> |`RMAP`: check start + length, not only the start address
-|<<RTR-CFG-016>> |`RMAP`: add `0x103` and `0x104` to the read-only list
 |<<RTR-CFG-018>> |`RMAP`: writes with a reply address length field other than 1 are rejected with status 9. Accept 0 to 3
-|<<RTR-REG-030>> |`mem_router`: constants and live registers for `0x100`, `0x101`, `0x103` to `0x105`. `RMAP`: reset sweep values for the SRAM-held registers only (it still writes `0x107`, with the `TC_EN` reset value 1)
+|<<RTR-REG-030>> |`mem_router`: drive `ERROR_ACTIVE` (`0x103`) from bits 20 to 24 of the port words, after <<RTR-REG-010>>
 |===

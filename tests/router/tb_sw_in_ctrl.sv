@@ -75,6 +75,7 @@ module tb_sw_in_ctrl;
         .rmap_ren(1'b0), .rmap_wen(tbl_wr4),
         .lookup_addr(sram_addr4), .lookup_ren(sram_ren4), .lookup_data(sram_data4),
         .link_state('0), .link_err('0),
+        .tc_reg('0),
         .link_disable(), .link_start(), .link_autostart(), .link_run_div()
     );
     // verilator lint_on PINCONNECTEMPTY
@@ -134,6 +135,7 @@ module tb_sw_in_ctrl;
         .rmap_ren(1'b0), .rmap_wen(tbl_wr8),
         .lookup_addr(sram_addr8), .lookup_ren(sram_ren8), .lookup_data(sram_data8),
         .link_state('0), .link_err('0),
+        .tc_reg('0),
         .link_disable(), .link_start(), .link_autostart(), .link_run_div()
     );
     // verilator lint_on PINCONNECTEMPTY

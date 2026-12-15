@@ -41,6 +41,7 @@ module tb_lookup_arb;
         .rmap_ren(1'b0), .rmap_wen(rmap_wen),
         .lookup_addr(sram_addr), .lookup_ren(sram_ren), .lookup_data(sram_data),
         .link_state('0), .link_err('0),
+        .tc_reg('0),
         .link_disable(), .link_start(), .link_autostart(), .link_run_div()
     );
     // verilator lint_on PINCONNECTEMPTY

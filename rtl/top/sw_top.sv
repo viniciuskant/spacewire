@@ -1,7 +1,12 @@
 module sw_top #(
     parameter int N_PORTS = 4,
     parameter int RX_AW   = 6,
-    parameter int TX_AW   = 6
+    parameter int TX_AW   = 6,
+    // identidade (0x101, 0x105); valores provisórios da spec
+    parameter logic [15:0] DESIGN_ID       = 16'h5357,
+    parameter logic [7:0]  VERSION_MAJOR   = 8'd1,
+    parameter logic [7:0]  VERSION_MINOR   = 8'd0,
+    parameter logic [15:0] MANUFACTURER_ID = 16'h0000
 )(
     // Clocks e resets
     input  logic clk_sys,
@@ -185,7 +190,9 @@ module sw_top #(
     );
 
     mem_router #(
-        .N_PORTS(N_PORTS)
+        .N_PORTS(N_PORTS),
+        .DESIGN_ID(DESIGN_ID), .VERSION_MAJOR(VERSION_MAJOR),
+        .VERSION_MINOR(VERSION_MINOR), .MANUFACTURER_ID(MANUFACTURER_ID)
     ) u_mem (
         .clk(clk_sys),
         .rstn(sys_rstn),
@@ -207,7 +214,8 @@ module sw_top #(
         .link_autostart(link_autostart),
         .link_run_div(link_run_div),
 
-        .tc_en(tc_en)
+        .tc_en(tc_en),
+        .tc_reg(tc_reg)                  // TIME_CODE (0x104)
     );
 
     // ====================================================

@@ -46,7 +46,7 @@ module RMAP (
 
     logic [8:0] cnt_rst;
     // Varredura de reset: 0x020--0x0FE grava 0 (tabela de rotas sem rota), 0x0FF é ignorado
-    // e 0x100--0x109 recebe os valores iniciais. Não começa em 0: 0x001--N são os
+    // e os graváveis de 0x100--0x109 recebem os valores iniciais. Não começa em 0: 0x001--N são os
     // registradores das portas (flip-flops com reset próprio). ~234 ciclos, antes de
     // qualquer link chegar a Run.
     localparam logic [8:0] RST_SWEEP_START = 9'h020;
@@ -67,12 +67,7 @@ module RMAP (
     localparam logic [31:0] ADDR_CLOCK_CONTROL = 32'h0000_0108;
     localparam logic [31:0] ADDR_DESTINATION_KEY = 32'h0000_0109;
 
-    localparam logic [31:0] NETWORK_DISCOVERY_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] ROUTER_IDENTITY_REGISTER = 32'h0000_0000;
     localparam logic [31:0] ROUTER_CONTROL_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] ERROR_ACTIVE_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] TIME_CODE_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] DEVICE_MANUFACTURER_ID_REGISTER = 32'h0000_0000;
     localparam logic [31:0] GENERAL_PURPOSE_REGISTER = 32'h0000_0000;
     localparam logic [31:0] TIME_CODE_ENABLE_REGISTER = 32'h0000_0001; // TC_EN = 1, same as the mem_router flip-flop reset
     localparam logic [31:0] CLOCK_CONTROL_REGISTER = 32'h0000_0000;
@@ -224,13 +219,11 @@ module RMAP (
                     end
                     reg_bank_addr = cnt_rst;
                     reg_bank_w_en = 1'b1;
+                    // só os registradores graváveis: 0x100, 0x101, 0x103--0x105 são constantes ou vivos no mem_router
                     case (cnt_rst)
-                        REG_BASE_ADDR + 9'd0: reg_bank_w_data = NETWORK_DISCOVERY_REGISTER;
-                        REG_BASE_ADDR + 9'd1: reg_bank_w_data = ROUTER_IDENTITY_REGISTER;
+                        REG_BASE_ADDR + 9'd0, REG_BASE_ADDR + 9'd1, REG_BASE_ADDR + 9'd3,
+                        REG_BASE_ADDR + 9'd4, REG_BASE_ADDR + 9'd5: reg_bank_w_en = 1'b0;
                         REG_BASE_ADDR + 9'd2: reg_bank_w_data = ROUTER_CONTROL_REGISTER;
-                        REG_BASE_ADDR + 9'd3: reg_bank_w_data = ERROR_ACTIVE_REGISTER;
-                        REG_BASE_ADDR + 9'd4: reg_bank_w_data = TIME_CODE_REGISTER;
-                        REG_BASE_ADDR + 9'd5: reg_bank_w_data = DEVICE_MANUFACTURER_ID_REGISTER;
                         REG_BASE_ADDR + 9'd6: reg_bank_w_data = GENERAL_PURPOSE_REGISTER;
                         REG_BASE_ADDR + 9'd7: reg_bank_w_data = TIME_CODE_ENABLE_REGISTER;
                         REG_BASE_ADDR + 9'd8: reg_bank_w_data = CLOCK_CONTROL_REGISTER;
@@ -447,7 +440,9 @@ module RMAP (
                         rx_error_code = 4'hA; //RMAP Command not implemented or not authorised
                     end else if ((rx_reg_command == CMD_WRITE || rx_reg_command == CMD_READ_MODIFY_WRITE) && 
                             ((({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_NETWORK_DISCOVERY || 
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_ROUTER_IDENTITY || 
+                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_ROUTER_IDENTITY ||
+                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_ERROR_ACTIVE ||
+                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_TIME_CODE ||
                             (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_DEVICE_MANUFACTURER_ID)) begin // reg READ-ONLY
                         next_state = RX_EOP_STATE;
                         rx_error_detect = 1'b1;

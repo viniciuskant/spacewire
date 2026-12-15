@@ -7,12 +7,20 @@
 //   0x020--0x0FE  route table: word a = output port for logical address a (SRAM rows 0x20--0xFE)
 //                 only 1--N is stored; any other value is stored as 0 (= no route)
 //   0x0FF         reads 0, writes ignored
-//   0x100--0x109  router control registers (SRAM rows 0x00--0x09), except:
+//   0x100--0x109  router control registers:
+//                 0x102, 0x106, 0x108, 0x109 in SRAM rows 0x02, 0x06, 0x08, 0x09
+//                 0x100, 0x101, 0x105 constants (parameters); 0x103, 0x104 live; all read-only, writes ignored
 //   0x107         TIME_CODE_ENABLE: [0] TC_EN, in a flip-flop (reset 1), drives the time-code unit
 //
 // SRAM: IHP RM_IHPSG13_2P_256x32 (2 independent ports, 1-cycle read, DOUT holds until next read)
 //   port A = RMAP (read/write), port B = lookup (read only)
-module mem_router #(parameter N_PORTS=4) (
+module mem_router #(
+    parameter N_PORTS = 4,
+    parameter logic [15:0] DESIGN_ID       = 16'h5357,  // 0x101 [31:16]
+    parameter logic [7:0]  VERSION_MAJOR   = 8'd1,      // 0x101 [15:8]
+    parameter logic [7:0]  VERSION_MINOR   = 8'd0,      // 0x101 [7:0]
+    parameter logic [15:0] MANUFACTURER_ID = 16'h0000   // 0x105 [15:0]
+) (
     input clk,
     input rstn,
 
@@ -40,19 +48,23 @@ module mem_router #(parameter N_PORTS=4) (
     output [N_PORTS:1][6:0] link_run_div,
 
     // router controls
-    output tc_en
+    output tc_en,
+    input  [5:0] tc_reg  // time-code register of the time-code unit (read at 0x104)
 );
 localparam int PW = $clog2(N_PORTS + 1);
 // since SRAM rows 0-31 are empty (port control registers are in flip-flop memory),
-// we'll put the router control registers (0x100-0x109) into SRAM words 0x00-0x09.
+// we'll put the writable router control registers (0x100-0x109) into SRAM words 0x00-0x09.
 
 wire is_router_ctl = rmap_addr[8];
 
 wire in_port = (rmap_addr >= 9'd1) && (rmap_addr <= 9'(N_PORTS));
 wire in_table = (rmap_addr >= 9'h020) && (rmap_addr <= 9'h0FE);
 wire in_tc_en = (rmap_addr == 9'h107);
-// TC_EN lives in a flip-flop, so 0x107 is not an SRAM register
-wire in_cfg = (rmap_addr >= 9'h100) && (rmap_addr <= 9'h109) && !in_tc_en;
+// constants and live status: read-only, not in the SRAM (writes are dropped here too)
+wire in_ro = (rmap_addr == 9'h100) || (rmap_addr == 9'h101) ||
+             ((rmap_addr >= 9'h103) && (rmap_addr <= 9'h105));
+// TC_EN lives in a flip-flop, so 0x107 is not an SRAM register either
+wire in_cfg = (rmap_addr >= 9'h100) && (rmap_addr <= 9'h109) && !in_tc_en && !in_ro;
 wire [PW-1:0] port_index = in_port ? rmap_addr[PW-1:0] : PW'(1);
 
 // port control lives in flip-flops, so the SRAM is only accessed for the
@@ -80,6 +92,16 @@ localparam ERR_CLR = 20;
 localparam logic [2:0] LINK_ST_RUN = 3'd5; // spw_pkg::LINK_ST_RUN
 
 localparam TC_EN = 0;
+
+// read-only router registers
+localparam logic [31:0] NETWORK_DISCOVERY_W = {16'h0, 8'h01, 3'b0, 5'(N_PORTS)};  // device type 0x01 = router
+localparam logic [31:0] ROUTER_IDENTITY_W   = {DESIGN_ID, VERSION_MAJOR, VERSION_MINOR};
+localparam logic [31:0] MANUFACTURER_W      = {16'h0, MANUFACTURER_ID};
+
+// ERROR_ACTIVE (0x103): bit p = port p has a sticky error (bits 20--24 of the new port word)
+// TODO wire it when the new port word layout is in; reads 0 until then
+logic [N_PORTS:0] err_active;
+assign err_active = '0;
 
 // port register memory layout:
 // 0     = LINK_DISABLE - RW
@@ -153,8 +175,8 @@ always_ff @(posedge clk or negedge rstn) begin
     end
 end
 
-// RMAP read: the SRAM output and the flip-flop registers (port words, TC_EN) are
-// both registered at the rmap_ren edge, so rmap_rdata holds until the next read.
+// RMAP read: the SRAM output and the non-SRAM registers (port words, TC_EN, constants,
+// live status) are both registered at the rmap_ren edge, so rmap_rdata holds until the next read.
 localparam logic [1:0] SEL_ZERO = 2'd0;
 localparam logic [1:0] SEL_FF = 2'd1;
 localparam logic [1:0] SEL_SRAM = 2'd2;
@@ -162,14 +184,27 @@ localparam logic [1:0] SEL_SRAM = 2'd2;
 logic [1:0] rsel;
 logic [31:0] ff_rdata;
 logic [31:0] a_dout;
+logic [31:0] ff_word;
+
+always_comb begin
+    case (rmap_addr)
+        9'h100:  ff_word = NETWORK_DISCOVERY_W;
+        9'h101:  ff_word = ROUTER_IDENTITY_W;
+        9'h103:  ff_word = 32'(err_active);
+        9'h104:  ff_word = 32'(tc_reg);
+        9'h105:  ff_word = MANUFACTURER_W;
+        9'h107:  ff_word = 32'(tc_en_r);
+        default: ff_word = port_word[port_index];
+    endcase
+end
 
 always_ff @(posedge clk or negedge rstn) begin
     if (!rstn) begin
         rsel <= SEL_ZERO;
         ff_rdata <= '0;
     end else if (rmap_ren) begin
-        rsel <= (in_port || in_tc_en) ? SEL_FF : (in_table || in_cfg) ? SEL_SRAM : SEL_ZERO;
-        ff_rdata <= in_tc_en ? 32'(tc_en_r) : port_word[port_index];
+        rsel <= (in_port || in_tc_en || in_ro) ? SEL_FF : (in_table || in_cfg) ? SEL_SRAM : SEL_ZERO;
+        ff_rdata <= ff_word;
     end
 end
 

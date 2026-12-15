@@ -409,6 +409,9 @@ module tb_sw_top_tc;
     int n_rmap_exp    = 0;
     int n_rmap_ok     = 0;
     int n_rmap_bad    = 0;
+    logic [7:0]  rmap_exp_st  = 8'h00;  // status esperado na próxima resposta
+    int          rmap_exp_len = 9;      // palavras da resposta: 9 = escrita ou erro, 18 = com dado
+    logic [31:0] rmap_rdata   = '0;     // dado da última resposta de 18 palavras
 
     // TC_EN pela escrita RMAP no 0x107 (byte 0x41C); confere a resposta e o valor no sw_tc_unit
     task automatic set_tc_en(input logic en);
@@ -554,14 +557,30 @@ module tb_sw_top_tc;
 
     logic [15:0] rmap_tid = 16'h0100;
 
-    task automatic rmap_write(input logic [31:0] address, input logic [31:0] value);
+    localparam logic [7:0] RMAP_WRITE = 8'b01_1110_01;   // verifica, responde, incrementa
+    localparam logic [7:0] RMAP_READ  = 8'b01_0010_01;   // uma palavra
+    localparam logic [7:0] RMAP_RMW   = 8'b01_0111_01;   // dado + máscara
+
+    // Comando RMAP e espera da resposta; o status e o tamanho são conferidos no check_packet
+    task automatic rmap_cmd_wait(input logic [7:0] instr, input logic [31:0] address, input logic [31:0] value,
+                                 input logic [31:0] mask, input logic [7:0] st, input string what);
         logic [7:0] hb [0:19];
         logic [7:0] crc;
         logic [7:0] b;
+        logic [63:0] data;
+        int n_data;
+        int n_before;
+        int t;
+        n_before     = n_rmap_ok + n_rmap_bad;
+        rmap_exp_st  = st;
+        rmap_exp_len = (instr == RMAP_WRITE || st != 8'h00) ? 9 : 18;
+        rmap_rdata   = 32'hBAD0_BAD0;        // sem resposta com dado, a comparação falha
+        data   = {value, mask};
+        n_data = (instr == RMAP_READ) ? 0 : (instr == RMAP_RMW) ? 8 : 4;
         hb[0]  = 8'h00;              // caminho: porta 0 (apagado pelo roteador)
         hb[1]  = 8'hFE;              // lógico do alvo
         hb[2]  = 8'h01;              // protocolo RMAP
-        hb[3]  = 8'b01_1110_01;      // escrita, verifica, responde, incrementa; 4 bytes de caminho de resposta
+        hb[3]  = instr;              // 4 bytes de caminho de resposta
         hb[4]  = 8'hAA;              // chave
         hb[5]  = 8'h00; hb[6] = 8'h00; hb[7] = 8'h00; hb[8] = 8'h01;
         hb[9]  = 8'h20;              // lógico do iniciador
@@ -569,34 +588,42 @@ module tb_sw_top_tc;
         hb[11] = rmap_tid[7:0];
         hb[12] = 8'h00;              // endereço estendido
         hb[13] = address[31:24]; hb[14] = address[23:16]; hb[15] = address[15:8]; hb[16] = address[7:0];
-        hb[17] = 8'h00; hb[18] = 8'h00; hb[19] = 8'h04;
+        hb[17] = 8'h00; hb[18] = 8'h00; hb[19] = (instr == RMAP_RMW) ? 8'h08 : 8'h04;
         rmap_tid++;
+        n_rmap_exp++;
         crc = 8'h00;
         for (int i = 0; i < 20; i++) begin
             send_word(1, {1'b0, hb[i]});
             crc = calc_crc8(crc, hb[i]);
         end
         send_word(1, {1'b0, crc});
-        crc = 8'h00;
-        for (int i = 3; i >= 0; i--) begin
-            b = value[i*8 +: 8];
-            send_word(1, {1'b0, b});
-            crc = calc_crc8(crc, b);
+        if (n_data > 0) begin
+            crc = 8'h00;
+            for (int i = 0; i < n_data; i++) begin
+                b = data[(7 - i)*8 +: 8];
+                send_word(1, {1'b0, b});
+                crc = calc_crc8(crc, b);
+            end
+            send_word(1, {1'b0, crc});
         end
-        send_word(1, {1'b0, crc});
         send_word(1, spw_pkg::CONST_EOP);
         send_idle(1);
-        n_rmap_exp++;
-    endtask
-
-    task automatic rmap_write_wait(input logic [31:0] address, input logic [31:0] value, input string what);
-        int n_before;
-        int t;
-        n_before = n_rmap_ok + n_rmap_bad;
-        rmap_write(address, value);
         t = 0;
         while ((n_rmap_ok + n_rmap_bad) == n_before && t < 100000) begin tick(); t++; end
         if (t >= 100000) fail($sformatf("RMAP sem resposta: %s", what));
+    endtask
+
+    task automatic rmap_write_wait(input logic [31:0] address, input logic [31:0] value, input string what);
+        rmap_cmd_wait(RMAP_WRITE, address, value, '0, 8'h00, what);
+    endtask
+
+    // Lê a palavra a (endereço de palavra) e compara com o esperado
+    task automatic check_reg(input string name, input logic [8:0] a, input logic [31:0] e);
+        int bad;
+        bad = n_rmap_bad;
+        rmap_cmd_wait(RMAP_READ, 32'(a) << 2, '0, '0, 8'h00, name);
+        pass_fail(name, rmap_rdata == e && n_rmap_bad == bad,
+                  $sformatf("0x%03h = %08h (esperado %08h)", a, rmap_rdata, e));
     endtask
 
     function automatic void check_packet(input int p);
@@ -614,12 +641,13 @@ module tb_sw_top_tc;
 
         // resposta do RMAP: lógico 0x20 + protocolo 0x01 (o tráfego só usa caminho)
         if (p == 1 && n >= 2 && cur_pkt[p][0] == 9'h020 && cur_pkt[p][1] == 9'h001) begin
-            if (n == 9 && cur_pkt[p][3] == 9'h000 && cur_pkt[p][8] == spw_pkg::CONST_EOP)
+            if (n == rmap_exp_len && cur_pkt[p][3] == {1'b0, rmap_exp_st} && cur_pkt[p][n - 1] == spw_pkg::CONST_EOP) begin
+                if (n == 18) rmap_rdata = {cur_pkt[p][12][7:0], cur_pkt[p][13][7:0], cur_pkt[p][14][7:0], cur_pkt[p][15][7:0]};
                 n_rmap_ok++;
-            else begin
+            end else begin
                 n_rmap_bad++;
-                fail($sformatf("nó 1: resposta do RMAP inesperada (%0d palavras, status=%03h)", n,
-                               (n > 3) ? cur_pkt[p][3] : 9'h1FF));
+                fail($sformatf("nó 1: resposta do RMAP inesperada (%0d palavras, status=%03h; esperado %0d, %03h)", n,
+                               (n > 3) ? cur_pkt[p][3] : 9'h1FF, rmap_exp_len, rmap_exp_st));
             end
             return;
         end
@@ -1120,6 +1148,60 @@ module tb_sw_top_tc;
         end
         tc11_on = 0;
         exp_reg = int'(dut.tc_reg);
+
+        // TC12: registradores do roteador lidos pelo RMAP
+        $display("--- TC12 registradores do roteador ---");
+        begin
+            logic [8:0]  ro   [5];
+            logic [31:0] ro_e [5];      // valor esperado dos só-leitura
+            int          bad;
+
+            check_reg("TC12 NETWORK_DISCOVERY: tipo 0x01 e N_PORTS", 9'h100, 32'h0000_0104);
+            check_reg("TC12 ROUTER_IDENTITY", 9'h101, 32'h5357_0100);
+            check_reg("TC12 ERROR_ACTIVE (fase 4 pendente)", 9'h103, 32'h0);
+            check_reg("TC12 DEVICE_MANUFACTURER_ID", 9'h105, 32'h0);
+            check_reg("TC12 TIME_CODE_ENABLE", 9'h107, 32'h1);
+            check_reg("TC12 DESTINATION_KEY", 9'h109, 32'hAA);
+
+            // 0x104 acompanha o tc_reg: válido, salto, flags != 00 e TC_EN = 0
+            v = nxt(2'b00);
+            tc_case("TC12 time-code válido", 1, v, ALL_PORTS & ~port_bit(1), int'(v[5:0]));
+            exp_reg = int'(v[5:0]);
+            check_reg("TC12 TIME_CODE depois do válido", 9'h104, 32'(exp_reg));
+            v = {2'b00, 6'(exp_reg + 4)};
+            tc_case("TC12 salto de 4", 1, v, '0, int'(v[5:0]));
+            exp_reg = int'(v[5:0]);
+            check_reg("TC12 TIME_CODE depois do salto", 9'h104, 32'(exp_reg));
+            v = nxt(2'b01);
+            tc_case("TC12 flags 01", 1, v, '0, exp_reg);
+            check_reg("TC12 TIME_CODE mantido com flags 01", 9'h104, 32'(exp_reg));
+            set_tc_en(1'b0);
+            v = nxt(2'b00);
+            tc_case("TC12 TC_EN=0", 1, v, '0, int'(v[5:0]));
+            exp_reg = int'(v[5:0]);
+            check_reg("TC12 TIME_CODE atualiza com TC_EN=0", 9'h104, 32'(exp_reg));
+            set_tc_en(1'b1);
+
+            // escrita e RMW nos só-leitura: status 10 e valor mantido
+            ro   = '{9'h100, 9'h101, 9'h103, 9'h104, 9'h105};
+            ro_e = '{32'h0000_0104, 32'h5357_0100, 32'h0, 32'(exp_reg), 32'h0};
+            foreach (ro[i]) begin
+                bad = n_rmap_bad;
+                rmap_cmd_wait(RMAP_WRITE, 32'(ro[i]) << 2, 32'hDEAD_BEEF, '0, 8'h0A, "escrita em só-leitura");
+                rmap_cmd_wait(RMAP_RMW, 32'(ro[i]) << 2, 32'hDEAD_BEEF, '1, 8'h0A, "RMW em só-leitura");
+                pass_fail($sformatf("TC12 escrita e RMW em 0x%03h: status 10", ro[i]), n_rmap_bad == bad,
+                          $sformatf("%0d resposta(s) erradas", n_rmap_bad - bad));
+                check_reg("TC12 só-leitura mantido", ro[i], ro_e[i]);
+            end
+
+            // gravável: o RMW devolve o valor antigo e só muda os bits da máscara
+            rmap_write_wait(32'h106 << 2, 32'hA5A5_1234, "GENERAL_PURPOSE");
+            rmap_cmd_wait(RMAP_RMW, 32'h106 << 2, 32'hFFFF_00FF, 32'h0000_FFFF, 8'h00, "RMW no GENERAL_PURPOSE");
+            pass_fail("TC12 RMW em 0x106 devolve o valor antigo", rmap_rdata == 32'hA5A5_1234, $sformatf("%08h", rmap_rdata));
+            check_reg("TC12 GENERAL_PURPOSE depois do RMW", 9'h106, 32'hA5A5_00FF);
+            pass_fail("TC12 respostas do RMAP", n_rmap_ok == n_rmap_exp && n_rmap_bad == 0,
+                      $sformatf("%0d de %0d certas", n_rmap_ok, n_rmap_exp));
+        end
 
         // fim: nada pendente, nada espúrio
         settle();

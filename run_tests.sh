@@ -135,6 +135,19 @@ function run_lookup_arb_test {
     ./obj_dir/Vtb_lookup_arb
 }
 
+# Registradores do roteador no mem_router (0x100--0x109): N=4 padrão e N=31 com identidade não padrão
+function run_mem_router_test {
+    echo "Executando teste mem_router"
+    verilator --top-module tb_mem_router \
+        "${TESTS_DIR}/router/tb_mem_router.sv" \
+        "${RTL_DIR}/router/mem_router.sv" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_256x32_c2_bm_bist.v" \
+        "${SRAM_DIR}/RM_IHPSG13_2P_core_behavioral_bm_bist_ideal.v" \
+        +define+FUNCTIONAL -Wno-TIMESCALEMOD \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_mem_router
+}
+
 function run_sw_out_arb_test {
     echo "Executando teste sw_out_arb"
     verilator --top-module tb_sw_out_arb \
@@ -142,6 +155,17 @@ function run_sw_out_arb_test {
         "${RTL_DIR}/router/sw_out_arb.sv" \
         ${VERILATOR_FLAGS}
     ./obj_dir/Vtb_sw_out_arb
+}
+
+# Equivalência ciclo a ciclo sw_out_arb x sw_out_arb_mask, N = 2 a 32 (SEED=<n>); fora do grupo router
+function run_sw_out_arb_eq_test {
+    echo "Executando teste sw_out_arb_eq"
+    verilator --top-module tb_sw_out_arb_eq \
+        "${TESTS_DIR}/router/tb_sw_out_arb_eq.sv" \
+        "${RTL_DIR}/router/sw_out_arb.sv" \
+        "${RTL_DIR}/router/sw_out_arb_mask.sv" \
+        ${VERILATOR_FLAGS}
+    ./obj_dir/Vtb_sw_out_arb_eq +verilator+error+limit+100 ${SEED:+"+verilator+seed+${SEED}"}
 }
 
 function run_sw_tc_unit_test {
@@ -197,7 +221,7 @@ function run_coded_port_zero_test {
     ./obj_dir/Vtb_coded_port_zero
 }
 
-ROUTER_TESTS="lookup_arb sw_in_ctrl sw_out_arb sw_tc_unit sw_top sw_top_tc rmap_crc8 RMAP coded_port_zero"
+ROUTER_TESTS="lookup_arb mem_router sw_in_ctrl sw_out_arb sw_tc_unit sw_top sw_top_tc rmap_crc8 RMAP coded_port_zero"
 CODEC_TESTS="codec_link"
 ALL_TESTS="${CODEC_TESTS} ${ROUTER_TESTS}"
 
@@ -255,11 +279,17 @@ case "${nome_do_teste}" in
     lookup_arb)
         run_lookup_arb_test
         ;;
+    mem_router)
+        run_mem_router_test
+        ;;
     sw_in_ctrl)
         run_sw_in_ctrl_test
         ;;
     sw_out_arb)
         run_sw_out_arb_test
+        ;;
+    sw_out_arb_eq)
+        run_sw_out_arb_eq_test
         ;;
     sw_tc_unit)
         run_sw_tc_unit_test
