@@ -16,7 +16,8 @@ set PDK_MACRO $::env(PDK_MACRO)
 set DESIGN sw_top
 
 ########## design setting ##########
-set N_PORTS 8
+# N_PORTS = [4, 8, 16, 31]
+set N_PORTS 31
 
 
 # output dir
@@ -32,8 +33,6 @@ set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
 set CURRENT_RUN_DIR "$DC_DIR/current_run_spw/"
 set CURRENT_RUN "$CURRENT_RUN_DIR/N_PORTS_${N_PORTS}"
-
-
 
 
 # Seleciona o setup correspondente ou aborta com erro

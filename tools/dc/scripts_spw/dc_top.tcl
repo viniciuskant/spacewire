@@ -27,4 +27,4 @@ source "${SCRIPTS_DIR}/compile.tcl"
 
 set_svf -off
 
-exit
+# exit

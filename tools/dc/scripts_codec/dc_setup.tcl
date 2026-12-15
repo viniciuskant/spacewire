@@ -47,7 +47,7 @@ set_app_var compile_seqmap_propagate_high_effort false
 # output dir
 set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
 
-set RUN_DIR "${DC_DIR}/runs/codec_$RUN_NAME"
+set RUN_DIR "${DC_DIR}/runs/codec/$RUN_NAME"
 
 set REPORTS_DIR  "$RUN_DIR/reports/"
 set OUTPUTS_DIR  "$RUN_DIR/outputs"

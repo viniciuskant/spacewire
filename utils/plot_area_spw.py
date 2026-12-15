@@ -18,14 +18,14 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BASE_PATH = f"{os.getenv('DC_DIR')}/current_run_spw/"
-OUTPUT_DIR="./results"
+OUTPUT_DIR="./results/area"
 THRESHOLD_PCT = 0.1
 
 PLOT_DPI = 150
 FIG_W = 14.0
 FIG_H = 14.0
 
-OUTPUT_CSV = "spw_area_summary.csv"
+OUTPUT_CSV = "spw_area_summary_spw.csv"
 
 INSTANCE_GROUPS = {
     "g_codec": "CODEC",

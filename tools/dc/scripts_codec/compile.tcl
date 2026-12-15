@@ -64,6 +64,7 @@ analyze_datapath_extraction       > $REPORTS_DIR/3_inc_compile_datapath_extracti
 
 report_port                       > $REPORTS_DIR/3_inc_compile_port.rpt
 report_area -hierarchy            > $REPORTS_DIR/3_inc_compile_area_full.rpt
+report_power -hierarchy           > $REPORTS_DIR/3_inc_compile_power_full.rpt
 
 
 # POWER ANALYSIS

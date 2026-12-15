@@ -16,15 +16,15 @@ load_dotenv()
 
 CODE_REPORT = f"{os.getenv('DC_DIR')}/current_run_codec/reports/3_inc_compile_area_hierarchy.rpt"
 
-OUTPUT_DIR = "./results"
+OUTPUT_DIR = "./results/area"
 THRESHOLD_PCT = 0.1
 
 PLOT_DPI = 150
 FIG_W = 14.0
 FIG_H = 14.0
 
-OUTPUT_CSV = "codec_area_summary.csv"
-OUTPUT_PNG = "codec_area_treemap.png"
+OUTPUT_CSV = "codec_area_summary_codec.csv"
+OUTPUT_PNG = "codec_area.png"
 
 PATTERNS = [
     (re.compile(r"^(u_rx_buf)(?:[/\.]|$)"), "FIFO RX"),
