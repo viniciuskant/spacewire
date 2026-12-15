@@ -29,6 +29,8 @@ if {[info exists SRAM_LIBRARY]} {
 }
 
 set synopsys_auto_setup true
+set hdlin_parameter_override [list N_PORTS $N_PORTS]
+
 set_svf "${DC_DIR}/current_run_spw/outputs/svf/${DESIGN}_netlist.svf"
 
 set v_files {}
@@ -38,7 +40,9 @@ set v_files [concat $v_files [split [exec find "$RTL_DIR/rmap" -name "*.sv"] "\n
 set v_files [concat $v_files [split [exec find "$RTL_DIR/codec" -name "*.sv"] "\n"]]
 set v_files [concat $v_files [split [exec find "$RTL_DIR/router" -name "*.sv"] "\n"]]
 set v_files [concat $v_files [split [exec find "$RTL_DIR/top" -name "*.sv"] "\n"]]
-read_sverilog -container r -lib WORK -vcs $v_files
+
+set my_defines [list $PDK_MACRO SYNTHESIS]
+read_sverilog -container r -lib WORK -define $my_defines -vcs $v_files
 
 get_designs -quiet r:/*
 
@@ -46,17 +50,21 @@ set_top r:/WORK/$DESIGN
 
 read_verilog -container i -lib WORK "$DC_DIR/current_run_spw/outputs/netlist/${DESIGN}_netlist.v"
 
-set_top i:/WORK/$DESIGN
+set_top i:/WORK/$DESIGN_PORTS
 
 match
 #apos o match da para aplicar comandos para tentar achar certos erros e poupar o tempo o verify
 
 verify
-analyze_points -failing
 
-report_status > $REPORTS_DIR/formality_status.rpt
+if {!$ok} {
+    analyze_points -failing
+}
+
+# 3) relatórios (sempre)
+report_status         > $REPORTS_DIR/formality_status.rpt
 report_failing_points > $REPORTS_DIR/formality_failing.rpt
-report_aborted > $REPORTS_DIR/formality_aborted.rpt
+report_aborted        > $REPORTS_DIR/formality_aborted.rpt
 report_unmatched_points > $REPORTS_DIR/formality_unmatched.rpt
 
 # exit
