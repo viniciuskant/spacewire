@@ -65,6 +65,33 @@ analyze_datapath_extraction       > $REPORTS_DIR/3_inc_compile_datapath_extracti
 report_port                       > $REPORTS_DIR/3_inc_compile_port.rpt
 report_area -hierarchy            > $REPORTS_DIR/3_inc_compile_area_full.rpt
 
+
+# POWER ANALYSIS
+
+# Habilita power prediction no modo topo
+set_power_prediction
+
+# Se existir atividade de simulacao
+if {[info exists SAIF_FILE] && [file exists $SAIF_FILE]} {
+
+    puts "INFO: Loading SAIF activity"
+
+    read_saif -input $SAIF_FILE -auto_map_names
+
+    update_power
+
+    report_power -hierarchy \
+        > reports/power_saif.rpt
+
+} else {
+
+    puts "WARNING: SAIF not available"
+    puts "INFO: Running vectorless estimation"
+
+    report_power -hierarchy \
+        > reports/power_vectorless.rpt
+}
+
 ######################################################
 ## Outputs
 ######################################################

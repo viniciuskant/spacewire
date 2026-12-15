@@ -1,4 +1,5 @@
 set_fix_multiple_port_nets -all -buffer_constants
+set compile_ultra_ungroup_dw false
 
 set DESIGN ${DESIGN_TOP}_N_PORTS${N_PORTS}
 current_design $DESIGN

@@ -3,7 +3,7 @@ set FM_DIR $FM_DIR
 set PDK_MACRO $PDK_MACRO
 
 ########## design setting ##########
-set N_PORTS 4
+set N_PORTS 32
 
 ########## design name ##########
 set DESIGN sw_top
@@ -58,7 +58,7 @@ switch -exact $PDK_MACRO {
 # output dir
 set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
 
-set RUN_DIR "${FM_DIR}/runs/${RUN_NAME}_N_PORTS_${N_PORTS}"
+set RUN_DIR "${FM_DIR}/runs/N_PORTS_${N_PORTS}/${RUN_NAME}_"
 
 set REPORTS_DIR  "$RUN_DIR/reports/"
 set OUTPUTS_DIR  "$RUN_DIR/outputs"
@@ -66,13 +66,15 @@ set WORK_DIR  "$RUN_DIR/work"
 set SNAPSHOT_DIR "$RUN_DIR/snapshots"
 set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
-set CURRENT_RUN "$FM_DIR/current_run"
+
+set CURRENT_RUN_DIR "$FM_DIR/current_run"
+set CURRENT_RUN "$CURRENT_RUN_DIR/N_PORTS_${N_PORTS}"
 
 if {[file exists $RUN_DIR]} {
     error "RUN directory already exists: $RUN_DIR"
 }
 
-foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF] {
+foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF $CURRENT_RUN_DIR] {
     file mkdir $dir
     puts "Criado: $dir"
 }

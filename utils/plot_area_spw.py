@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-BASE_PATH = f"{os.getenv('DC_DIR')}/runs/"
+BASE_PATH = f"{os.getenv('DC_DIR')}/current_run_spw/"
 OUTPUT_DIR="./results"
 THRESHOLD_PCT = 0.1
 
@@ -29,8 +29,8 @@ OUTPUT_CSV = "spw_area_summary.csv"
 
 INSTANCE_GROUPS = {
     "g_codec": "CODEC",
-    "g_port_arb": "ARB",
-    "g_port_in": "SW in Ctrl",
+    "g_port_arb": "Output Arbiter",
+    "g_port_in": "Input Controller",
     "u_lookup": "Lookup",
     "u_mem": "Route Table | Registers",
     "u_port0": "Port 0",
@@ -112,11 +112,11 @@ def parse_and_group(filepath):
 
 # Descoberta, seleção do mais recente
 def discover_by_n(base):
-    folders = sorted(glob.glob(os.path.join(base, "spw_*_N_PORTS_*")))
+    folders = sorted(glob.glob(os.path.join(base, "N_PORTS_*")))
     if not folders:
-        raise SystemExit(f"Nenhuma pasta spw_*_N_PORTS_* em: {base}")
+        raise SystemExit(f"Nenhuma pasta N_PORTS_* em: {base}")
 
-    candidates = defaultdict(list)
+    candidates = {}
     for folder in folders:
         m = re.search(r"N_PORTS_(\d+)", os.path.basename(folder))
         if not m:
@@ -126,24 +126,12 @@ def discover_by_n(base):
         if not os.path.isfile(report):
             print(f"[skip] relatório ausente: {report}")
             continue
-        candidates[n].append((report, os.path.getmtime(report)))
+        candidates[n] = report
 
     if not candidates:
         raise SystemExit("Nenhum relatório válido encontrado.")
 
     return candidates
-
-
-def select_reports(candidates):
-    selected = {}
-    for n in sorted(candidates):
-        reps = sorted(candidates[n], key=lambda x: x[1], reverse=True)
-        if len(reps) > 1:
-            print(f"[info] N_PORTS={n}: {len(reps)} relatórios encontrados")
-            print(f"       usando o mais recente: {reps[0][0]}")
-        selected[n] = reps[0][0]
-    return selected
-
 
 def load_data(selected):
     data_by_n = {}
@@ -264,10 +252,9 @@ def plot_each_n(base, data_by_n):
 def main():
     global THRESHOLD_PCT
     base = BASE_PATH 
-    candidates = discover_by_n(base)
-    print(f"[i] N encontrados: {sorted(candidates)}")
+    selected = discover_by_n(base)
 
-    selected = select_reports(candidates)
+    # selected = select_reports(candidates)
     data_by_n = load_data(selected)
 
     modules = print_summary(data_by_n)

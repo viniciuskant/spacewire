@@ -95,6 +95,11 @@ area.rpt
 power.rpt
 qor.rpt
 
+
+# Reports FM
+FM_WORK/
+FM_INFO/
+
 # tmp dir Milkyway
 stdcell_ws*
 FRAM/
