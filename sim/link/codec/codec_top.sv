@@ -26,7 +26,7 @@ module codec_top;
   spw_host_if hif (.clk_system(clk_system), .rst_n(sys_rstn));
   spw_serial_if sif ();
 
-  spw_codec dut (
+  codec dut (
     .i_sys_clk (clk_system),
     .i_tx_clk (clk_ref_tx),
     .i_sys_rstn (sys_rstn),

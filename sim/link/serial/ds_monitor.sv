@@ -38,6 +38,13 @@ package ds_monitor_pkg;
     uvm_event rx_silence_ev;
     uvm_event tx_silence_ev;
 
+    // bit period statistics per path (indexed by tx_path), since the last
+    // clear_bit_stats(). Only bits that follow another bit count, so the
+    // gap after an idle line is not a bit period.
+    realtime bit_min[2];
+    realtime bit_max[2];
+    int unsigned bit_cnt[2];
+
     // per path state, indexed by tx_path
     protected bit active[2];        // bits are arriving
     protected realtime last_edge[2];
@@ -78,6 +85,18 @@ package ds_monitor_pkg;
       join
     endtask
 
+    function void clear_bit_stats(bit tx_path);
+      bit_cnt[tx_path] = 0;
+      bit_min[tx_path] = 0;
+      bit_max[tx_path] = 0;
+    endfunction
+
+    protected function void add_bit_period(bit tx_path, realtime p);
+      if (bit_cnt[tx_path] == 0 || p < bit_min[tx_path]) bit_min[tx_path] = p;
+      if (bit_cnt[tx_path] == 0 || p > bit_max[tx_path]) bit_max[tx_path] = p;
+      bit_cnt[tx_path]++;
+    endfunction
+
     protected function string path_name(bit tx_path);
       return tx_path ? "TX" : "RX";
     endfunction
@@ -109,6 +128,7 @@ package ds_monitor_pkg;
           `uvm_warning(get_type_name(), $sformatf("%s path: glitch, two bits %0t apart",
                                                   path_name(tx_path), t - last_edge[tx_path]))
         end
+        if (active[tx_path]) add_bit_period(tx_path, t - last_edge[tx_path]);
         last_edge[tx_path] = t;
         if (!active[tx_path]) begin
           active[tx_path] = 1;
