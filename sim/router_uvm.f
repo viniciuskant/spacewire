@@ -1,0 +1,19 @@
+-F ../rtl/filelist.f
+link/spw_defines.sv
+link/spw_codec_utils.sv
+link/serial/ds_if.sv
+link/serial/ds_item.sv
+link/serial/ds_partner.sv
+link/serial/ds_driver.sv
+link/serial/ds_monitor.sv
+link/serial/char_decoder.sv
+link/serial/ds_agent.sv
+link/serial/ds_seq_lib.sv
+router_uvm/router_probe_if.sv
+router_uvm/rtr_req_pkg.sv
+router_uvm/spw_pkt_pkg.sv
+router_uvm/rmap_pkg.sv
+router_uvm/router_reg_pkg.sv
+router_uvm/router_env.sv
+router_uvm/router_test_lib.sv
+router_uvm/router_top.sv

@@ -1,13 +1,16 @@
-import uvm_pkg::*;
-`include "uvm_macros.svh"
-
 `ifndef N_PORTS
 `define N_PORTS 4
 `endif
 
-/// Testbench top for rtl/top/sw_top.sv: one DS agent per SpaceWire port
-/// plays the far end of the link. Build with +define+N_PORTS=<n> (2 to 31).
+/// Testbench top for rtl/top/sw_top.sv: a link partner on every SpaceWire
+/// port. Build with +define+N_PORTS=<n> (2 to 31), run with +TEST=<name>.
+/// Other plusargs: +VERBOSITY=LOW|MEDIUM|HIGH, +RMAP_CRC_MSB_FIRST.
 module router_top;
+  import tb_log_pkg::*;
+  import rmap_pkg::*;
+  import router_env_pkg::*;
+  import router_tests_pkg::*;
+
   localparam int N_PORTS = `N_PORTS;
 
   logic clk_sys = 0;
@@ -39,6 +42,10 @@ module router_top;
     .o_S (s_out)
   );
 
+  // one D/S interface per port, collected in vifs[] for the env
+  virtual spw_serial_if vifs[1:N_PORTS];
+  int n_vifs = 0;
+
   for (genvar p = 1; p <= N_PORTS; p++) begin : g_port
     spw_serial_if sif ();
 
@@ -47,7 +54,10 @@ module router_top;
     assign sif.dout = d_out[p];
     assign sif.sout = s_out[p];
 
-    initial uvm_config_db #(virtual spw_serial_if)::set(null, $sformatf("uvm_test_top.env0.port%0d.*", p), "vif", sif);
+    initial begin
+      vifs[p] = sif;
+      n_vifs++;
+    end
   end
 
   router_probe_if probe (.clk_sys(clk_sys));
@@ -57,9 +67,40 @@ module router_top;
   assign probe.link_error = 31'(dut.link_error);
 
   initial begin
-    uvm_config_db #(int)::set(null, "uvm_test_top*", "n_ports", N_PORTS);
-    uvm_config_db #(virtual router_probe_if)::set(null, "uvm_test_top*", "probe", probe);
-    run_test();
+    string test_name;
+    router_env env;
+    router_base_test test;
+
+    tb_log::init();
+    rtr_reqs::init_pending();
+    if ($test$plusargs("RMAP_CRC_MSB_FIRST")) begin
+      rmap_crc::msb_first = 1;
+      tb_log::warning("TOP", "+RMAP_CRC_MSB_FIRST: RMAP CRCs use the RTL's MSB-first CRC, not the [RMAP] one");
+    end
+    if (!$value$plusargs("TEST=%s", test_name)) test_name = "router_link_up_test";
+
+    wait (n_vifs == N_PORTS);
+    env = new(N_PORTS, probe);
+    for (int p = 1; p <= N_PORTS; p++) env.add_port(p, vifs[p]);
+
+    test = create_test(test_name, env);
+    if (test == null) tb_log::fatal("TOP", $sformatf("unknown test %s", test_name));
+    tb_log::info("TOP", $sformatf("running %s with %0d ports", test_name, N_PORTS), LOG_LOW);
+
+    env.start();
+    fork
+      test.body();
+      begin
+        #(test.test_timeout);
+        tb_log::error("TOP", $sformatf("%s did not finish in %0t", test_name, test.test_timeout));
+      end
+    join_any
+    disable fork;
+
+    env.final_checks();
+    rtr_reqs::report();
+    tb_log::summary();
+    $finish;
   end
 
 endmodule
