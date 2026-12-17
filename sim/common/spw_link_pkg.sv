@@ -238,8 +238,12 @@ package spw_link_pkg;
   /// Anything the DUT does that sends the link to ErrorReset (parity/escape
   /// errors, characters not allowed in the current state, credit errors,
   /// disconnects, start-up timeouts) is an error while report_errors is set.
+  ///
+  /// A passive partner stays silent in ErrorReset and ignores the DUT, to
+  /// watch what the DUT does on its own. Set it before run().
   class link_partner extends spw_char_listener;
     int port;
+    bit passive = 0;
     bit link_start = 1;    // leave Ready on its own
     bit auto_fct = 1;      // grant credit to the DUT whenever there is room
     bit report_errors = 1; // link errors are DUT bugs
@@ -298,7 +302,7 @@ package spw_link_pkg;
     // ------------------------------------------------------ receiver side
 
     virtual function void on_char(bit from_dut, spw_char c);
-      if (!from_dut) return;
+      if (passive || !from_dut) return;
       if (state == SPW_ST_ERROR_RESET) return; // receiver held in reset
 
       if (c.err != SPW_ERR_NONE) begin
@@ -339,7 +343,7 @@ package spw_link_pkg;
 
     // the DUT's transmitter went silent: a disconnect unless we are in reset
     virtual function void on_idle(bit from_dut);
-      if (from_dut && state != SPW_ST_ERROR_RESET)
+      if (!passive && from_dut && state != SPW_ST_ERROR_RESET)
         link_error($sformatf("disconnect: DUT stopped sending in %s", state.name()));
     endfunction
 
@@ -359,6 +363,7 @@ package spw_link_pkg;
 
     task run();
       bit ok;
+      if (passive) return;
       forever begin
         if (state == SPW_ST_RUN) ->link_down_ev;
 

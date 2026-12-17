@@ -1,5 +1,6 @@
 package router_tests_pkg;
   import tb_log_pkg::*;
+  import rtr_req_pkg::*;
   import router_env_pkg::*;
   import rmap_pkg::*;
   import router_reg_pkg::*;

@@ -1,6 +1,5 @@
 package rtr_req_pkg;
-  import uvm_pkg::*;
-  `include "uvm_macros.svh"
+  import tb_log_pkg::*;
 
   /// Requirement checks. Every router check names the RTR-* ID of
   /// docs/internal/spec.adoc it verifies, so a run ends with a table of
@@ -36,27 +35,26 @@ package rtr_req_pkg;
       end
       if (ok) begin
         n_pass[id]++;
-        `uvm_info(id, {"PASS: ", msg}, UVM_MEDIUM)
+        tb_log::info(id, {"PASS: ", msg}, LOG_MEDIUM);
       end
       else if (pending.exists(id)) begin
         n_xfail[id]++;
-        `uvm_info(id, {"XFAIL (RTL pending): ", msg}, UVM_LOW)
+        tb_log::info(id, {"XFAIL (RTL pending): ", msg}, LOG_LOW);
       end
       else begin
         n_fail[id]++;
-        `uvm_error(id, msg)
+        tb_log::error(id, msg);
       end
       return ok;
     endfunction
 
     static function void report();
-      string s = "\nRequirement      pass  fail xfail\n";
-      foreach (n_pass[id]) begin
-        s = {s, $sformatf("%-15s %5d %5d %5d", id, n_pass[id], n_fail[id], n_xfail[id])};
-        if (pending.exists(id) && n_xfail[id] == 0 && n_pass[id] > 0) s = {s, "  XPASS: still on the pending list"};
-        s = {s, "\n"};
-      end
-      `uvm_info("RTR", s, UVM_NONE)
+      $display("");
+      $display("Requirement      pass  fail xfail");
+      foreach (n_pass[id])
+        $display("%-15s %5d %5d %5d%s", id, n_pass[id], n_fail[id], n_xfail[id],
+                 (pending.exists(id) && n_xfail[id] == 0 && n_pass[id] > 0) ? "  XPASS: still on the pending list" : "");
     endfunction
   endclass
+
 endpackage

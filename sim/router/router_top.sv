@@ -7,6 +7,7 @@
 /// Other plusargs: +VERBOSITY=LOW|MEDIUM|HIGH, +RMAP_CRC_MSB_FIRST.
 module router_top;
   import tb_log_pkg::*;
+  import rtr_req_pkg::*;
   import rmap_pkg::*;
   import router_env_pkg::*;
   import router_tests_pkg::*;
