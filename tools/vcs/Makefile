@@ -4,7 +4,7 @@ SEED?=1
 IHP_V=/pdk/ihp/ihp130/ixc013g2ng_stdcell/verilog/ixc013g2ng_stdcell.v
 # +TEST= picks the test; messages above VERBOSITY (LOW|MEDIUM|HIGH) are not printed
 VERBOSITY?=LOW
-# extra plusargs for simv, e.g. PLUSARGS=+RMAP_CRC_MSB_FIRST
+# extra plusargs for simv
 PLUSARGS?=
 VCS_ARGS:=-full64 -sverilog -timescale=1ns/1ps -debug_access+all -kdb
 SIM_ARGS=+TEST=$(TEST) +VERBOSITY=$(VERBOSITY) +ntb_random_seed=$(SEED) $(PLUSARGS)

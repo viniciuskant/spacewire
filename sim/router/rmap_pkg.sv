@@ -27,21 +27,12 @@ package rmap_pkg;
 
   /// RMAP CRC-8 ([RMAP] annex A): polynomial x^8 + x^2 + x + 1, initial 0,
   /// bits taken LSB first (the reflected form, CRC of 0x01 is 0x91).
-  /// msb_first selects the same polynomial MSB first, which is what
-  /// rtl/rmap/rmap_crc8.sv computes today (plusarg +RMAP_CRC_MSB_FIRST).
   class rmap_crc;
-    static bit msb_first = 0;
-
     static function bit [7:0] calc(bit [7:0] b[$]);
       bit [7:0] c = 0;
       foreach (b[i]) begin
         c ^= b[i];
-        repeat (8) begin
-          if (msb_first)
-            c = c[7] ? (c << 1) ^ 8'h07 : c << 1;
-          else
-            c = c[0] ? (c >> 1) ^ 8'hE0 : c >> 1;
-        end
+        repeat (8) c = c[0] ? (c >> 1) ^ 8'hE0 : c >> 1;
       end
       return c;
     endfunction

@@ -12,6 +12,8 @@ package tb_log_pkg;
 
     static function void init();
       string v;
+      // %t prints in ns: by default it uses the simulation precision (ps)
+      $timeformat(-9, 0, " ns", 0);
       if ($value$plusargs("VERBOSITY=%s", v)) begin
         case (v)
           "LOW": verbosity = LOG_LOW;
@@ -23,23 +25,23 @@ package tb_log_pkg;
     endfunction
 
     static function void info(string id, string msg, log_level_e level = LOG_MEDIUM);
-      if (level <= verbosity) $display("%0t ns INFO    [%s] %s", $realtime / 1ns, id, msg);
+      if (level <= verbosity) $display("%0t INFO    [%s] %s", $realtime, id, msg);
     endfunction
 
     static function void warning(string id, string msg);
       n_warnings++;
-      $display("%0t ns WARNING [%s] %s", $realtime / 1ns, id, msg);
+      $display("%0t WARNING [%s] %s", $realtime, id, msg);
     endfunction
 
     static function void error(string id, string msg);
       n_errors++;
-      $display("%0t ns ERROR   [%s] %s", $realtime / 1ns, id, msg);
+      $display("%0t ERROR   [%s] %s", $realtime, id, msg);
     endfunction
 
     /// A bug in the testbench itself, or nothing sensible left to do: ends the run
     static function void fatal(string id, string msg);
       n_errors++;
-      $display("%0t ns FATAL   [%s] %s", $realtime / 1ns, id, msg);
+      $display("%0t FATAL   [%s] %s", $realtime, id, msg);
       summary();
       $finish(1);
     endfunction

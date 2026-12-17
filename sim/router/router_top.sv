@@ -4,7 +4,8 @@
 
 /// Testbench top for rtl/top/sw_top.sv: a link partner on every SpaceWire
 /// port. Build with +define+N_PORTS=<n> (2 to 31), run with +TEST=<name>.
-/// Other plusargs: +VERBOSITY=LOW|MEDIUM|HIGH, +RMAP_CRC_MSB_FIRST.
+/// Other plusargs: +VERBOSITY=LOW|MEDIUM|HIGH, +RMAP_TRACE (configuration port
+/// and RMAP target activity).
 module router_top;
   import tb_log_pkg::*;
   import rtr_req_pkg::*;
@@ -61,6 +62,27 @@ module router_top;
     end
   end
 
+  // +RMAP_TRACE: what crosses the configuration port and the RMAP target's
+  // state, to see where a command is lost
+  bit rmap_trace;
+  initial rmap_trace = $test$plusargs("RMAP_TRACE");
+  always @(posedge clk_sys) if (rmap_trace && rst_n) begin
+    if (dut.u_port0.spw_rx_valid && dut.u_port0.spw_rx_ready)
+      $display("%0t TRACE   port 0 in  %03h", $realtime, dut.u_port0.spw_rx_data);
+    if (dut.u_port0.spw_rx_valid && !dut.u_port0.spw_rx_ready)
+      $display("%0t TRACE   port 0 in  %03h held: RMAP RX FIFO full", $realtime, dut.u_port0.spw_rx_data);
+    if (dut.u_port0.u_rmap.rx_valid)
+      $display("%0t TRACE   RMAP rx    %03h in %s", $realtime, dut.u_port0.u_rmap.rx_data,
+               dut.u_port0.u_rmap.state.name());
+    if (dut.u_port0.u_rmap.state != dut.u_port0.u_rmap.next_state)
+      $display("%0t TRACE   RMAP state %s -> %s (crc %02h, error %0h, no reply %0b)", $realtime,
+               dut.u_port0.u_rmap.state.name(), dut.u_port0.u_rmap.next_state.name(),
+               dut.u_port0.u_rmap.rx_crc_reg, dut.u_port0.u_rmap.rx_error_code_reg,
+               dut.u_port0.u_rmap.no_reply_packet_reg);
+    if (dut.u_port0.spw_tx_valid && dut.u_port0.spw_tx_ready)
+      $display("%0t TRACE   port 0 out %03h", $realtime, dut.u_port0.spw_tx_data);
+  end
+
   router_probe_if probe (.clk_sys(clk_sys));
   assign probe.rstn = rst_n;
   assign probe.sys_rstn = dut.sys_rstn;
@@ -74,10 +96,6 @@ module router_top;
 
     tb_log::init();
     rtr_reqs::init_pending();
-    if ($test$plusargs("RMAP_CRC_MSB_FIRST")) begin
-      rmap_crc::msb_first = 1;
-      tb_log::warning("TOP", "+RMAP_CRC_MSB_FIRST: RMAP CRCs use the RTL's MSB-first CRC, not the [RMAP] one");
-    end
     if (!$value$plusargs("TEST=%s", test_name)) test_name = "router_link_up_test";
 
     wait (n_vifs == N_PORTS);
