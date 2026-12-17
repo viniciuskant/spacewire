@@ -12,4 +12,5 @@ router/router_reg_pkg.sv
 router/router_sb_pkg.sv
 router/router_env_pkg.sv
 router/router_tests_pkg.sv
+router/router_sva.sv
 router/router_top.sv

@@ -448,6 +448,7 @@ package spw_link_pkg;
     virtual spw_serial_if vif;
     link_partner partner;
     realtime bit_period = 100ns; // 10 Mb/s
+    bit mute;                    // hold D and S still: the DUT sees a disconnect
 
     protected spw_encoder_util encoder = new();
     protected bit last_d, last_s;
@@ -480,6 +481,10 @@ package spw_link_pkg;
       spw_char null_char = new(SPW_CHAR_NULL);
       tx_reset();
       forever begin
+        if (mute) begin
+          #(bit_period);
+          continue;
+        end
         if (was_enabled && !partner.tx_enabled()) tx_reset();
         was_enabled = partner.tx_enabled();
 

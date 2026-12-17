@@ -4,6 +4,10 @@ package router_tests_pkg;
   import router_env_pkg::*;
   import rmap_pkg::*;
   import router_reg_pkg::*;
+  import router_sb_pkg::*;
+  import spw_defines_pkg::*;
+  import spw_link_pkg::*;
+  import spw_pkt_pkg::*;
 
   /// Base of every router test. router_top builds the env, creates the test
   /// with create_test(), runs body() under a watchdog of test_timeout, then
@@ -182,9 +186,101 @@ package router_tests_pkg;
     protected task read_route_err(int p, output int err);
       bit [31:0] d;
       int st;
-      rmap.reg_read(p, d, st);
-      err = chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("read single of port word %0d", p)) ? int'(d[20]) : -1;
+      read_word(p, d, st);
+      err = (st == RMAP_ST_OK) ? int'(d[20]) : -1;
     endtask
+
+    // A read whose status is checked; d is only valid with st = 0
+    protected task read_word(int unsigned word, output bit [31:0] d, output int st);
+      rmap.reg_read(word, d, st);
+      void'(chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("read single of word %03h", word)));
+    endtask
+
+    // A write the router accepts, applied to the model
+    protected task write_word(int unsigned word, bit [31:0] d, string what = "");
+      int st;
+      sync_links();
+      rmap.reg_write(word, d, st);
+      if (chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("write %08h to word %03h%s", d, word, what)))
+        regs.write(word, d);
+    endtask
+
+    // ------------------------------------------------------------- faults
+
+    typedef enum { FAULT_PARITY, FAULT_ESC, FAULT_DISCONNECT } fault_e;
+
+    // Makes the DUT drop the link of port p from the partner's side:
+    //   FAULT_PARITY      a NULL with a parity error
+    //   FAULT_ESC         ESC ESC
+    //   FAULT_DISCONNECT  no transitions on D and S until the DUT leaves Run
+    // Returns once the DUT is out of Run; the link then restarts on its own
+    // (restore_links()). The partner's errors on the way down are expected.
+    protected task inject_fault(int p, fault_e f);
+      spw_char c = new(SPW_CHAR_NULL);
+      env.port[p].partner.report_errors = 0;
+      case (f)
+        FAULT_PARITY: begin
+          c.inject_parity_err = 1;
+          env.port[p].tx.queue(c);
+        end
+        FAULT_ESC: begin
+          c.inject_esc_err = 1;
+          env.port[p].tx.queue(c);
+        end
+        FAULT_DISCONNECT: env.port[p].tx.mute = 1;
+      endcase
+      wait_dut_down(p);
+      env.port[p].tx.mute = 0;
+    endtask
+
+    // LINK_DISABLE of port p through RMAP (on port 1: p must not be 1)
+    protected task set_link_disable(int p, bit dis);
+      if (dis) env.port[p].partner.report_errors = 0; // the DUT drops the link on purpose
+      write_word(p, dis ? regs.port_rw[p] | 32'h1 : regs.port_rw[p] & ~32'h1,
+                 dis ? " (LINK_DISABLE = 1)" : " (LINK_DISABLE = 0)");
+      if (dis) wait_dut_down(p);
+    endtask
+
+    protected task wait_dut_down(int p, realtime tmo = 100us);
+      realtime t_end = $realtime + tmo;
+      while (probe.link_run[p] === 1 && $realtime < t_end) @(posedge probe.clk_sys);
+      if (probe.link_run[p] === 1) tb_log::fatal(name, $sformatf("port %0d still in Run %0t after the fault", p, tmo));
+    endtask
+
+    // Waits for every link to be back in Run, then reports partner errors again
+    protected task restore_links(realtime tmo = 200us);
+      bit ok;
+      wait_links_up(tmo, ok);
+      if (!ok) tb_log::fatal(name, $sformatf("links not back up after %0t:%s", tmo, links_down()));
+      sync_links();
+      for (int p = 1; p <= n_ports; p++) env.port[p].partner.report_errors = 1;
+    endtask
+
+    // DUT TX bit period of port p since its last clear_bit_stats()
+    protected function void check_port_bit_period(int p, string id, string what, realtime exp, realtime tol);
+      realtime mn = env.port[p].rx_from_dut.bit_min;
+      realtime mx = env.port[p].rx_from_dut.bit_max;
+      int unsigned n = env.port[p].rx_from_dut.bit_cnt;
+      void'(rtr_reqs::chk(id, n > 0 && mn >= exp - tol && mx <= exp + tol,
+        $sformatf("port %0d %s: %0d bits, period %0.2f to %0.2f ns, expected %0.2f +- %0.2f ns",
+                  p, what, n, mn / 1ns, mx / 1ns, exp / 1ns, tol / 1ns)));
+    endfunction
+  endclass
+
+  /// Collects the time-codes the DUT sends, per port
+  class tc_catcher extends spw_pkt_listener;
+    bit [7:0] got[int][$];
+
+    virtual function void on_packet(spw_packet p);
+    endfunction
+
+    virtual function void on_timecode(spw_timecode t);
+      if (t.from_dut) got[t.port].push_back(t.value);
+    endfunction
+
+    function void clear();
+      got.delete();
+    endfunction
   endclass
 
   /// Every port comes up on its own after reset and stays up, at 10 Mb/s:
@@ -748,29 +844,11 @@ package router_tests_pkg;
     // at once and port 1 goes on
     protected task dest_not_in_run();
       int d = n_ports;
-      int st;
-      bit ok;
-      realtime t_end;
-      env.port[d].partner.report_errors = 0; // the DUT drops the link on purpose
-
-      rmap.reg_write(d, regs.port_rw[d] | 32'h1, st);
-      if (!chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("write LINK_DISABLE = 1 to port %0d", d))) return;
-      regs.write(d, regs.port_rw[d] | 32'h1);
-      t_end = $realtime + 100us;
-      while ((env.port[d].partner.link_is_up() || probe.link_run[d] === 1) && $realtime < t_end)
-        @(posedge probe.clk_sys);
+      set_link_disable(d, 1);
       sync_links();
-      if (link_up(d)) tb_log::fatal(name, $sformatf("port %0d still in Run 100us after LINK_DISABLE", d));
-
       bad_then_good(1, 8'(d));
-
-      rmap.reg_write(d, regs.port_rw[d] & ~32'h1, st);
-      void'(chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("write LINK_DISABLE = 0 to port %0d", d)));
-      regs.write(d, regs.port_rw[d] & ~32'h1);
-      wait_links_up(100us, ok);
-      if (!ok) tb_log::fatal(name, $sformatf("links not up 100us after LINK_DISABLE = 0:%s", links_down()));
-      sync_links();
-      env.port[d].partner.report_errors = 1;
+      set_link_disable(d, 0);
+      restore_links();
     endtask
 
     // RTR-RTE-010, RTR-RTE-011 on port 0: a reply to path N+1 is discarded
@@ -803,6 +881,416 @@ package router_tests_pkg;
     endtask
   endclass
 
+  /// Time-codes, one at a time, against a model of the router's register:
+  ///   RTR-TC-001  the register resets to 0 (read as TIME_CODE, 0x104)
+  ///   RTR-TC-002  valid = register + 1 mod 64, including 63 -> 0
+  ///   RTR-TC-003  every time-code updates the register, valid or not
+  ///   RTR-TC-004  a valid one goes out of every port in Run but its own,
+  ///               only while TC_EN = 1
+  ///   RTR-TC-005  an invalid one goes nowhere
+  ///   RTR-TC-007  control flags other than 00: ignored (last, since today's
+  ///               RTL takes them as time-codes and the register then differs)
+  /// RTR-TC-006 (several in one cycle) is in router_sva.
+  class router_tc_test extends router_base_test;
+    realtime settle = 20us; // a time-code takes 1.4 us per hop at 10 Mb/s
+    tc_catcher catcher = new();
+    bit [5:0] tc_reg;
+
+    function new(router_env env);
+      super.new(env, "router_tc_test");
+    endfunction
+
+    virtual task body();
+      bring_up();
+      for (int p = 1; p <= n_ports; p++) env.pmon[p].listeners.push_back(catcher);
+
+      check_tc_reg("RTR-TC-001", "after reset");
+      send_tc(1, 1, "RTR-TC-004", "first valid time-code");
+      send_tc(2, 2, "RTR-TC-004", "valid time-code from another port");
+      send_tc(n_ports, 2, "RTR-TC-005", "repeated time-code");
+      send_tc(1, 10, "RTR-TC-005", "time-code that skips ahead");
+      check_tc_reg("RTR-TC-003", "after an invalid time-code");
+      send_tc(2, 11, "RTR-TC-003", "next after the invalid one");
+      send_tc(1, 63, "RTR-TC-005", "time-code 63");
+      send_tc(2, 0, "RTR-TC-002", "0 after 63");
+
+      write_word('h107, 0, " (TC_EN = 0)");
+      send_tc(1, 1, "RTR-TC-004", "valid time-code with TC_EN = 0");
+      write_word('h107, 1, " (TC_EN = 1)");
+      send_tc(1, 2, "RTR-TC-004", "next valid time-code, TC_EN = 1 again");
+
+      send_tc(1, {2'b01, 6'd3}, "RTR-TC-007", "broadcast code with flags 01");
+      send_tc(2, {2'b10, 6'd3}, "RTR-TC-007", "broadcast code with flags 10");
+      send_tc(1, 3, "RTR-TC-004", "valid time-code after the broadcast codes", "RTR-TC-007");
+      check_tc_reg("RTR-TC-003", "at the end", "RTR-TC-007");
+    endtask
+
+    // Sends v into port from, then checks every port for the forwarded copy.
+    // dep: a pending requirement the check also needs, if any.
+    protected task send_tc(int from, bit [7:0] v, string id, string what, string dep = "");
+      spw_char c = new(SPW_CHAR_TIMECODE, v);
+      string deps[$];
+      bit flags_ok = v[7:6] == 2'b00;
+      bit fwd = flags_ok && v[5:0] == 6'(tc_reg + 1) && regs.tc_en;
+      if (flags_ok) tc_reg = v[5:0];
+      regs.tc_reg = tc_reg;
+      if (dep != "") deps.push_back(dep);
+
+      catcher.clear();
+      env.port[from].tx.send(c);
+      #(settle);
+      for (int q = 1; q <= n_ports; q++) begin
+        bit exp = fwd && q != from && link_up(q);
+        bit [7:0] got[$];
+        bit ok;
+        if (catcher.got.exists(q)) got = catcher.got[q];
+        ok = exp ? (got.size() == 1 && got[0] == v) : got.size() == 0;
+        void'(rtr_reqs::chk_dep(id, deps, ok,
+          $sformatf("%s: %02h into port %0d, port %0d sent %p, expected %s", what, v, from, q, got,
+                    exp ? $sformatf("%02h", v) : "nothing")));
+      end
+    endtask
+
+    protected task check_tc_reg(string id, string what, string dep = "");
+      bit [31:0] d;
+      int st;
+      string deps[$] = '{"RTR-REG-030"}; // TIME_CODE is plain storage today
+      if (dep != "") deps.push_back(dep);
+      read_word('h104, d, st);
+      if (st == RMAP_ST_OK)
+        void'(rtr_reqs::chk_dep(id, deps, d == 32'(tc_reg),
+          $sformatf("TIME_CODE %s: %08h, expected %08h", what, d, 32'(tc_reg))));
+    endtask
+  endclass
+
+  /// A link drops while a packet crosses the router:
+  ///   RTR-RTE-014  the source drops: what got through reaches the
+  ///                destination, ended by an EEP
+  ///   RTR-RTE-013  the destination drops: the rest of the packet is
+  ///                discarded, nothing of it comes out after the link is
+  ///                back, and the input sets ROUTE_ERR (RTR-RTE-011)
+  /// After each one, a packet on the same path shows both ports recovered.
+  class router_link_drop_test extends router_base_test;
+    function new(router_env env);
+      super.new(env, "router_link_drop_test");
+      test_timeout = 20ms;
+    endfunction
+
+    virtual task body();
+      bring_up();
+      source_drop(1, n_ports);
+      dest_drop(1, n_ports);
+      wait_traffic(1ms);
+      check_no_dut_link_errors_but(1, n_ports);
+    endtask
+
+    // 40 bytes, then a byte with a parity error, then nothing
+    protected task source_drop(int a, int b);
+      rtr_expect e = new();
+      bit [7:0] payload[$];
+      spw_char c;
+      int k = 40;
+      rand_bytes(k + 1, payload);
+
+      e.in_port = a;
+      e.out_port = b;
+      e.data = payload; // the byte with the bad parity may or may not get in
+      e.eep = 1;
+      e.cut_ok = 1;
+      e.id = "RTR-RTE-014";
+      e.what = "source link dropped after 40 bytes";
+      env.sb.expect_packet(e);
+
+      env.port[a].partner.report_errors = 0;
+      c = new(SPW_CHAR_DATA, 8'(b));
+      env.port[a].tx.queue(c);
+      for (int i = 0; i < k; i++) begin
+        c = new(SPW_CHAR_DATA, payload[i]);
+        env.port[a].tx.queue(c);
+      end
+      c = new(SPW_CHAR_DATA, payload[k]);
+      c.inject_parity_err = 1;
+      env.port[a].tx.send(c);
+      wait_dut_down(a);
+      restore_links();
+      after_drop(a, b);
+    endtask
+
+    // 200 bytes; the destination drops 40 us in, while it is being forwarded
+    protected task dest_drop(int a, int b);
+      rtr_expect e = new();
+      bit [7:0] payload[$];
+      int err;
+      rand_bytes(200, payload);
+
+      e.in_port = a;
+      e.out_port = -1;
+      e.sent = {8'(b), payload};
+      e.id = "RTR-RTE-013";
+      e.what = "destination link dropped 40 us into the packet";
+      env.sb.skip_next(a);
+      env.sb.expect_packet(e);
+
+      fork
+        send_to(a, 8'(b), payload);
+      join_none
+      #(40us);
+      inject_fault(b, FAULT_PARITY);
+      wait fork;
+      restore_links();
+      after_drop(a, b);
+
+      read_route_err(a, err);
+      if (err >= 0)
+        void'(rtr_reqs::chk_dep("RTR-RTE-013", '{"RTR-RTE-011"}, err == 1,
+          $sformatf("port %0d ROUTE_ERR after its destination dropped: %0d", a, err)));
+    endtask
+
+    // the same path works again, and nothing of the cut packet is left over
+    protected task after_drop(int a, int b);
+      bit [7:0] payload[$];
+      rand_bytes(30, payload);
+      send_to(a, 8'(b), payload);
+      env.sb.wait_drained(200us);
+    endtask
+
+    protected function void check_no_dut_link_errors_but(int a, int b);
+      for (int p = 1; p <= n_ports; p++)
+        if (p != a && p != b && env.dut_link_errors[p] != 0)
+          tb_log::error(name, $sformatf("DUT port %0d reported %0d link errors", p, env.dut_link_errors[p]));
+    endfunction
+  endclass
+
+  /// Error causes in the port word (spec.adoc, "Link status"):
+  ///   RTR-PORT-011  a link that leaves Run on an error records the cause:
+  ///                 ERR_DISCONNECT (21), ERR_PARITY (22), ERR_ESC (23)
+  ///   RTR-REG-031   ERROR_ACTIVE (0x103) shows the port
+  ///   RTR-PORT-016  ERR_CLR clears them
+  ///   RTR-PORT-014  leaving Run through LINK_DISABLE is not an error
+  /// Faults go on ports 2 to N: RMAP runs through port 1.
+  class router_port_error_test extends router_base_test;
+    function new(router_env env);
+      super.new(env, "router_port_error_test");
+      test_timeout = 20ms;
+    endfunction
+
+    virtual task body();
+      fault_e faults[] = '{FAULT_DISCONNECT, FAULT_PARITY, FAULT_ESC};
+      bring_up();
+      foreach (faults[i]) begin
+        int p = i % (n_ports - 1) + 2;
+        int unsigned n_err = env.dut_link_errors[p];
+        inject_fault(p, faults[i]);
+        restore_links();
+        if (env.dut_link_errors[p] == n_err)
+          tb_log::warning(name, $sformatf("port %0d left Run on %s without an o_link_error pulse", p, faults[i].name()));
+        check_cause(p, faults[i]);
+      end
+      disable_is_not_error(n_ports);
+    endtask
+
+    protected task check_cause(int p, fault_e f);
+      bit [31:0] d;
+      bit [4:0] errs; // bits 24:20 of the port word
+      bit [3:0] exp;
+      int st;
+      case (f)
+        FAULT_DISCONNECT: exp = 4'b0001;
+        FAULT_PARITY: exp = 4'b0010;
+        FAULT_ESC: exp = 4'b0100;
+      endcase
+
+      read_word(p, d, st);
+      if (st != RMAP_ST_OK) return;
+      errs = d[24:20];
+      void'(rtr_reqs::chk("RTR-PORT-011", d[24:21] == exp,
+        $sformatf("port %0d after %s: error bits 24:21 = %04b, expected %04b", p, f.name(), d[24:21], exp)));
+
+      read_word('h103, d, st);
+      if (st == RMAP_ST_OK)
+        void'(rtr_reqs::chk_dep("RTR-REG-031", '{"RTR-REG-030"}, d[p] == 1,
+          $sformatf("ERROR_ACTIVE %08h after an error on port %0d", d, p)));
+
+      if (errs == 0) return; // nothing to clear (RTR-PORT-011 pending)
+      write_word(p, regs.port_rw[p] | 32'h8000_0000, " (ERR_CLR)");
+      read_word(p, d, st);
+      if (st == RMAP_ST_OK)
+        void'(rtr_reqs::chk("RTR-PORT-016", d[24:20] == 0,
+          $sformatf("port %0d after ERR_CLR: error bits 24:20 = %05b", p, d[24:20])));
+    endtask
+
+    protected task disable_is_not_error(int p);
+      bit [31:0] d;
+      int st;
+      set_link_disable(p, 1);
+      set_link_disable(p, 0);
+      restore_links();
+      read_word(p, d, st);
+      if (st == RMAP_ST_OK)
+        void'(rtr_reqs::chk("RTR-PORT-014", d[24:20] == 0,
+          $sformatf("port %0d after LINK_DISABLE: error bits 24:20 = %05b", p, d[24:20])));
+    endtask
+  endclass
+
+  /// Changing the TX rate of a port (spec.adoc, "Link control"):
+  ///   RTR-PORT-006  a port word write in Run leaves RUN_DIV alone and
+  ///                 applies the other fields; outside Run RUN_DIV is written
+  ///   RTR-PORT-003  10 Mb/s from link start until Run
+  ///   RTR-PORT-004  200 MHz / (RUN_DIV + 1) in Run
+  ///   RTR-PORT-005  a RUN_DIV in 0..99 works: traffic in both directions
+  /// On port N; RMAP runs through port 1.
+  class router_run_div_test extends router_base_test;
+    bit [6:0] div = 4; // 40 Mb/s
+    realtime bit_tol = 1ns;
+
+    function new(router_env env);
+      super.new(env, "router_run_div_test");
+      test_timeout = 20ms;
+    endfunction
+
+    virtual task body();
+      int p = n_ports;
+      bring_up();
+      write_in_run(p);
+      change_rate(p);
+      traffic(p);
+    endtask
+
+    // RUN_DIV = div and AUTO_START = 0 in one write: only AUTO_START changes
+    protected task write_in_run(int p);
+      bit [31:0] d = regs.port_rw[p];
+      int st;
+      d[10:4] = div;
+      d[2] = 0;
+      write_word(p, d, " (in Run: RUN_DIV and AUTO_START)");
+      read_word(p, d, st);
+      if (st == RMAP_ST_OK)
+        void'(rtr_reqs::chk("RTR-PORT-006", d[10:4] == 19 && d[2] == 0,
+          $sformatf("port %0d after a write in Run: RUN_DIV %0d (expected 19), AUTO_START %0d (expected 0)",
+                    p, d[10:4], d[2])));
+      write_word(p, regs.port_rw[p] | 32'h4, " (AUTO_START = 1)");
+    endtask
+
+    protected task change_rate(int p);
+      bit [31:0] d;
+      int st;
+      realtime exp = 1s / (200.0e6 / (div + 1));
+      set_link_disable(p, 1);
+      sync_links();
+      d = regs.port_rw[p];
+      d[10:4] = div;
+      write_word(p, d, " (RUN_DIV, link disabled)");
+      read_word(p, d, st);
+      if (st == RMAP_ST_OK)
+        void'(rtr_reqs::chk("RTR-PORT-006", d[10:4] == div,
+          $sformatf("port %0d RUN_DIV written outside Run: %0d, expected %0d", p, d[10:4], div)));
+
+      clear_dut_bit_stats();
+      set_link_disable(p, 0);
+      wait (probe.link_run[p] === 1);
+      check_port_bit_period(p, "RTR-PORT-003", "from link start to Run", 100ns, bit_tol);
+      restore_links();
+      // the bit in progress when the DUT enters Run still ends at 10 Mb/s,
+      // and the new rate crosses into clk_tx first
+      #(1us);
+      clear_dut_bit_stats();
+      #(50us);
+      check_port_bit_period(p, "RTR-PORT-004", $sformatf("in Run with RUN_DIV %0d", div), exp, bit_tol);
+    endtask
+
+    // RTR-PORT-005: packets both ways through the fast port
+    protected task traffic(int p);
+      fork
+        repeat (10) begin
+          bit [7:0] payload[$];
+          rand_bytes($urandom_range(100, 1), payload);
+          send_to(1, 8'(p), payload);
+        end
+        repeat (10) begin
+          bit [7:0] payload[$];
+          rand_bytes($urandom_range(100, 1), payload);
+          send_to(p, 8'h01, payload);
+        end
+      join
+      wait_traffic(2ms);
+      check_no_dut_link_errors();
+    endtask
+  endclass
+
+  /// Every port sends to port 1 at once, and port 1's partner stops granting
+  /// credit for a while:
+  ///   RTR-ARB-001  round-robin between the inputs
+  ///   RTR-ARB-003  an input waiting for the output is served within N
+  ///                packets from the others
+  ///   RTR-RTE-021  the full output FIFO stalls the inputs, nothing is lost
+  ///                (scoreboard and router_sva)
+  class router_hotspot_test extends router_base_test;
+    int unsigned n_per_port = 15;
+    int unsigned max_len = 100;
+    int hot = 1;
+
+    function new(router_env env);
+      super.new(env, "router_hotspot_test");
+      test_timeout = 50ms;
+    endfunction
+
+    virtual task body();
+      bring_up();
+      for (int p = 1; p <= n_ports; p++) begin
+        automatic int from = p;
+        fork
+          repeat (n_per_port) begin
+            bit [7:0] payload[$];
+            rand_bytes($urandom_range(max_len, 1), payload);
+            send_to(from, 8'(hot), payload);
+          end
+        join_none
+      end
+      fork
+        begin
+          #(200us);
+          env.port[hot].partner.auto_fct = 0;
+          #(300us);
+          env.port[hot].partner.auto_fct = 1;
+        end
+      join_none
+      wait fork;
+      wait_traffic(10ms);
+      check_fairness();
+      check_no_dut_link_errors();
+    endtask
+
+    // Over the packets out of the hot port while every input still had one
+    // waiting (until the first input is done), no input goes more than N
+    // packets without a turn
+    protected function void check_fairness();
+      int seq[$] = env.sb.delivered_from[hot];
+      int count[int];
+      int last[int];
+      int end_idx = seq.size();
+      int worst = 0, worst_in = 0;
+      foreach (seq[i]) begin
+        count[seq[i]] = count.exists(seq[i]) ? count[seq[i]] + 1 : 1;
+        if (count[seq[i]] == n_per_port) begin
+          end_idx = i;
+          break;
+        end
+      end
+      for (int p = 1; p <= n_ports; p++) last[p] = -1;
+      for (int i = 0; i < end_idx; i++) begin
+        int gap = i - last[seq[i]] - 1;
+        if (gap > worst) begin
+          worst = gap;
+          worst_in = seq[i];
+        end
+        last[seq[i]] = i;
+      end
+      void'(rtr_reqs::chk("RTR-ARB-003", end_idx > 0 && worst <= n_ports,
+        $sformatf("hot port %0d, first %0d packets: input %0d waited %0d packets, at most %0d allowed",
+                  hot, end_idx, worst_in, worst, n_ports)));
+    endfunction
+  endclass
+
   /// The test named by +TEST=
   function automatic router_base_test create_test(string name, router_env env);
     router_link_up_test t_link_up;
@@ -811,6 +1299,11 @@ package router_tests_pkg;
     router_path_test t_path;
     router_logical_test t_logical;
     router_discard_test t_discard;
+    router_tc_test t_tc;
+    router_link_drop_test t_link_drop;
+    router_port_error_test t_port_error;
+    router_run_div_test t_run_div;
+    router_hotspot_test t_hotspot;
     case (name)
       "router_link_up_test": begin t_link_up = new(env); return t_link_up; end
       "router_reg_reset_test": begin t_reg_reset = new(env); return t_reg_reset; end
@@ -818,6 +1311,11 @@ package router_tests_pkg;
       "router_path_test": begin t_path = new(env); return t_path; end
       "router_logical_test": begin t_logical = new(env); return t_logical; end
       "router_discard_test": begin t_discard = new(env); return t_discard; end
+      "router_tc_test": begin t_tc = new(env); return t_tc; end
+      "router_link_drop_test": begin t_link_drop = new(env); return t_link_drop; end
+      "router_port_error_test": begin t_port_error = new(env); return t_port_error; end
+      "router_run_div_test": begin t_run_div = new(env); return t_run_div; end
+      "router_hotspot_test": begin t_hotspot = new(env); return t_hotspot; end
       default: return null;
     endcase
   endfunction

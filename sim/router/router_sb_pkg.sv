@@ -14,6 +14,7 @@ package router_sb_pkg;
     bit [7:0] data[$];  // as it should come out
     bit [7:0] sent[$];  // as it went in
     bit eep;
+    bit cut_ok;       // a link dropped in the middle: any prefix ended by an EEP also matches
     string id;        // requirement the outcome checks
     string deps[$];   // pending requirements it also needs (rtr_reqs::chk_dep)
     string what;
@@ -22,7 +23,15 @@ package router_sb_pkg;
       string s = $sformatf("%s: port %0d -> ", what, in_port);
       s = {s, (out_port < 0) ? "discard" : $sformatf("port %0d", out_port)};
       s = {s, $sformatf(", %0d bytes, %s", data.size(), eep ? "EEP" : "EOP")};
+      if (cut_ok) s = {s, " or cut short by an EEP"};
       return s;
+    endfunction
+
+    function bit accepts(spw_packet p);
+      int n = p.data.size();
+      if (p.data == data && p.eep == eep) return 1;
+      if (!cut_ok || !p.eep || n > data.size()) return 0;
+      return n == 0 || p.data == data[0:n-1];
     endfunction
   endclass
 
@@ -41,6 +50,10 @@ package router_sb_pkg;
   /// (RTR-RTE-023) or loses or repeats N-Chars (RTR-RTE-021) matches
   /// nothing.
   ///
+  /// A packet that loses its link before its EOP is not seen by the packet
+  /// monitor, so tests that drop links add what they expect themselves
+  /// (expect_packet()).
+  ///
   /// Not checked here: packets to port 0 (the RMAP target, checked by
   /// rmap_master) and RMAP replies out of the DUT (rmap_master::is_reply).
   class router_scoreboard extends spw_pkt_listener;
@@ -51,9 +64,11 @@ package router_sb_pkg;
     virtual router_probe_if probe;
 
     int unsigned n_delivered, n_discarded;
+    int delivered_from[int][$]; // per output port, the input of each packet delivered
 
     protected rtr_expect exp_q[int][$];  // key in_port * 64 + out_port
     protected rtr_expect discards[$];    // passed when nothing came out by the end
+    protected int unsigned skip[int];    // per input: packets the test predicts itself
 
     function new(int n_ports, router_reg_model regs, rmap_master rmap, spw_port port[],
                  virtual router_probe_if probe);
@@ -67,6 +82,21 @@ package router_sb_pkg;
     virtual function void on_packet(spw_packet p);
       if (p.from_dut) check_out(p);
       else predict(p);
+    endfunction
+
+    /// Adds what a test expects from a packet the monitors cannot predict
+    function void expect_packet(rtr_expect e);
+      tb_log::info("SB", {"expect ", e.str()}, LOG_HIGH);
+      if (e.out_port < 0) add_discard(e);
+      else exp_q[key(e.in_port, e.out_port)].push_back(e);
+    endfunction
+
+    /// The next packet into port p is not predicted: the test adds what it
+    /// expects with expect_packet(), e.g. when its destination drops and
+    /// comes back before the packet's EOP
+    function void skip_next(int p);
+      if (!skip.exists(p)) skip[p] = 0;
+      skip[p]++;
     endfunction
 
     /// Port q is in Run at both ends; port 0 always is (RTR-RTE-016)
@@ -102,6 +132,10 @@ package router_sb_pkg;
     protected function void predict(spw_packet p);
       rtr_expect e = new();
       bit [7:0] h;
+      if (skip.exists(p.port) && skip[p.port] > 0) begin
+        skip[p.port]--;
+        return;
+      end
       e.in_port = p.port;
       e.sent = p.data;
       e.eep = p.eep;
@@ -178,9 +212,10 @@ package router_sb_pkg;
 
       foreach (keys[i]) begin
         rtr_expect e = exp_q[keys[i]][0];
-        if (e.data == p.data && e.eep == p.eep) begin
+        if (e.accepts(p)) begin
           void'(exp_q[keys[i]].pop_front());
           n_delivered++;
+          delivered_from[q].push_back(e.in_port);
           void'(rtr_reqs::chk_dep(e.id, e.deps, 1, {e.str(), ": delivered"}));
           return;
         end

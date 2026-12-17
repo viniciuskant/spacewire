@@ -16,4 +16,5 @@ sim/router/router_reg_pkg.sv
 sim/router/router_sb_pkg.sv
 sim/router/router_env_pkg.sv
 sim/router/router_tests_pkg.sv
+sim/router/router_sva.sv
 sim/router/router_top.sv
