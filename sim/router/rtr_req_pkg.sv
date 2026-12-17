@@ -28,6 +28,17 @@ package rtr_req_pkg;
     endfunction
 
     static function bit chk(string id, bit ok, string msg);
+      string none[$];
+      return chk_dep(id, none, ok, msg);
+    endfunction
+
+    /// A check of id that can only pass once the requirements in deps are
+    /// met, e.g. logical routing needs the routing table entry format. A
+    /// failure while one of deps is pending is an XFAIL of id.
+    static function bit chk_dep(string id, string deps[$], bit ok, string msg);
+      string blocker = pending.exists(id) ? id : "";
+      foreach (deps[i])
+        if (blocker == "" && pending.exists(deps[i])) blocker = deps[i];
       if (!n_pass.exists(id)) begin
         n_pass[id] = 0;
         n_fail[id] = 0;
@@ -37,9 +48,9 @@ package rtr_req_pkg;
         n_pass[id]++;
         tb_log::info(id, {"PASS: ", msg}, LOG_MEDIUM);
       end
-      else if (pending.exists(id)) begin
+      else if (blocker != "") begin
         n_xfail[id]++;
-        tb_log::info(id, {"XFAIL (RTL pending): ", msg}, LOG_LOW);
+        tb_log::info(id, {"XFAIL (RTL pending", (blocker == id) ? "" : {": ", blocker}, "): ", msg}, LOG_LOW);
       end
       else begin
         n_fail[id]++;

@@ -145,6 +145,46 @@ package router_tests_pkg;
     protected function void clear_dut_bit_stats();
       for (int p = 1; p <= n_ports; p++) env.port[p].rx_from_dut.clear_bit_stats();
     endfunction
+
+    // ------------------------------------------------------------ routing
+
+    // n random bytes that cannot be taken for an RMAP reply once delivered
+    // (rmap_master::is_reply)
+    protected function void rand_bytes(int unsigned n, output bit [7:0] b[$]);
+      b.delete();
+      repeat (n) b.push_back($urandom());
+      if (n > 0 && b[0] == rmap.initiator_la) b[0] = ~b[0];
+    endfunction
+
+    // header then payload into DUT port from; returns when the end marker is out
+    protected task send_to(int from, bit [7:0] hdr, bit [7:0] payload[$], bit eep = 0);
+      env.port[from].send_packet({hdr, payload}, eep);
+    endtask
+
+    // A routing table entry in the spec format (spec.adoc, "Routing table entries")
+    protected task set_route(bit [7:0] la, int out, bit del, bit valid = 1);
+      bit [31:0] e = {valid, 22'b0, del, 3'b0, 5'(out)};
+      int st;
+      rmap.reg_write(la, e, st);
+      if (chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("write routing table entry %02h = %08h", la, e)))
+        regs.write(la, e);
+    endtask
+
+    // Waits for every expected packet, then a little longer for a packet
+    // that should have been discarded to show up. What is still missing is
+    // reported by the scoreboard at the end of the test.
+    protected task wait_traffic(realtime tmo);
+      env.sb.wait_drained(tmo);
+      #(50us);
+    endtask
+
+    // Reads port word p and returns ROUTE_ERR (bit 20); -1 without a reply
+    protected task read_route_err(int p, output int err);
+      bit [31:0] d;
+      int st;
+      rmap.reg_read(p, d, st);
+      err = chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("read single of port word %0d", p)) ? int'(d[20]) : -1;
+    endtask
   endclass
 
   /// Every port comes up on its own after reset and stays up, at 10 Mb/s:
@@ -524,15 +564,260 @@ package router_tests_pkg;
     endtask
   endclass
 
+  /// Path addressing between every pair of SpaceWire ports, all inputs
+  /// sending at once. The scoreboard checks each packet:
+  ///   RTR-RTE-001  header 1..N goes out of that port with the header deleted
+  ///   RTR-RTE-006  a packet may go back out of the port it came in on
+  ///   RTR-RTE-020 to 024, RTR-ARB-001/002: nothing lost, repeated or mixed,
+  ///                in order per input, while several inputs share each
+  ///                output; packets longer than the 64-entry FIFOs stall
+  class router_path_test extends router_base_test;
+    int unsigned n_per_port = 20;
+    int unsigned max_len = 200;
+
+    function new(router_env env);
+      super.new(env, "router_path_test");
+      test_timeout = 50ms;
+    endfunction
+
+    virtual task body();
+      bring_up();
+      for (int p = 1; p <= n_ports; p++) begin
+        automatic int from = p;
+        fork
+          stream(from);
+        join_none
+      end
+      wait fork;
+      wait_traffic(5ms);
+      check_no_dut_link_errors();
+    endtask
+
+    // random destinations and lengths, 1 in 10 ended by an EEP; length 0
+    // sends the header alone, which comes out as an empty packet
+    protected task stream(int from);
+      repeat (n_per_port) begin
+        bit [7:0] payload[$];
+        rand_bytes($urandom_range(max_len), payload);
+        send_to(from, 8'($urandom_range(n_ports, 1)), payload, $urandom_range(9) == 0);
+      end
+    endtask
+  endclass
+
+  /// Logical addressing through the routing table, all inputs at once:
+  ///   RTR-RTE-002  a valid entry sends the packet out of its port
+  ///   RTR-RTE-004  DELETE_HDR = 1 deletes the header, 0 keeps it
+  ///   RTR-RTE-005  only the header is deleted: the byte it exposes is often
+  ///                an address, and must not be looked at
+  ///   RTR-RTE-010  VALID = 0, never written (RTR-REG-021), or written with
+  ///                PORT > N (RTR-REG-020): discarded
+  ///   RTR-RTE-003  an entry can select port 0: an RMAP command addressed
+  ///                only by logical address FE
+  /// Until the RTL has the entry format, the deliveries are XFAILs.
+  class router_logical_test extends router_base_test;
+    int unsigned n_per_port = 20;
+    int unsigned max_len = 100;
+
+    bit [7:0] las[$]; // logical addresses the traffic uses
+
+    function new(router_env env);
+      super.new(env, "router_logical_test");
+      test_timeout = 50ms;
+    endfunction
+
+    virtual task body();
+      bit [7:0] la = 8'h41; // 0x40 is the RMAP master's initiator address
+      bring_up();
+
+      // two addresses per port, one keeping the header, one deleting it
+      for (int q = 1; q <= n_ports; q++)
+        for (int del = 0; del <= 1; del++) begin
+          set_route(la, q, del);
+          las.push_back(la++);
+        end
+      set_route(la, 1, 0, 0);                        // VALID = 0, but a port in the entry
+      las.push_back(la++);
+      if (n_ports < 31) begin
+        set_route(la, n_ports + 1, 0);               // stored invalid
+        las.push_back(la++);
+      end
+      las.push_back(la);                             // never written
+
+      for (int p = 1; p <= n_ports; p++) begin
+        automatic int from = p;
+        fork
+          stream(from);
+        join_none
+      end
+      wait fork;
+
+      to_port_0();
+      wait_traffic(5ms);
+      check_no_dut_link_errors();
+    endtask
+
+    protected task stream(int from);
+      bit [7:0] addrs[] = '{8'h00, 8'h01, 8'(n_ports), 8'h1F, 8'hFE, 8'hFF};
+      repeat (n_per_port) begin
+        bit [7:0] payload[$];
+        rand_bytes($urandom_range(max_len, 1), payload);
+        // RTR-RTE-005: half the time the exposed byte is an address
+        if ($urandom_range(1)) payload[0] = addrs[$urandom_range(addrs.size() - 1)];
+        send_to(from, las[$urandom_range(las.size() - 1)], payload, $urandom_range(9) == 0);
+      end
+    endtask
+
+    // RTR-RTE-003: logical address FE to port 0, header kept, so the RMAP
+    // target sees the command as if it came by path address 0
+    protected task to_port_0();
+      rmap_cmd c;
+      rmap_reply r;
+      set_route(8'hFE, 0, 0);
+      c = rmap.new_cmd(RMAP_READ_SINGLE, 'h109 * 4, 4);
+      c.target_path = {};
+      rmap.transact(c, r);
+      void'(rtr_reqs::chk("RTR-RTE-003", rmap_master::reply_status(r) == RMAP_ST_OK,
+        $sformatf("read single by logical address FE: status %0d", rmap_master::reply_status(r))));
+      set_route(8'hFE, 0, 0, 0);
+    endtask
+  endclass
+
+  /// Packets the router throws away, and the error it records:
+  ///   RTR-RTE-010  path N+1 to 31, header 255, logical address with no
+  ///                valid entry: discarded up to and including the EOP/EEP
+  ///   RTR-RTE-012  destination not in Run: discarded at once
+  ///   RTR-RTE-015  an EOP or EEP with no packet is dropped
+  ///   RTR-RTE-011  each discard sets ROUTE_ERR in the input's port word,
+  ///                port 0 included; ERR_CLR clears it
+  /// Every discard is followed by a good packet from the same input, which
+  /// shows the input dropped exactly the bad packet and moved on.
+  class router_discard_test extends router_base_test;
+    bit discarded[]; // inputs that should have ROUTE_ERR set
+
+    function new(router_env env);
+      super.new(env, "router_discard_test");
+      test_timeout = 50ms;
+    endfunction
+
+    virtual task body();
+      bit [7:0] bad[$] = '{8'd31, 8'hFF, 8'h7F}; // 0x7F: never written, invalid after reset
+      int k = 0;
+      bring_up();
+      discarded = new[n_ports + 1];
+      if (n_ports < 31) bad.push_front(8'(n_ports + 1));
+
+      foreach (bad[i]) begin
+        bad_then_good(k % n_ports + 1, bad[i]);
+        k++;
+      end
+      empty_packets();
+      dest_not_in_run();
+      if (n_ports < 31) reply_discarded();
+      wait_traffic(1ms);
+      route_errors();
+    endtask
+
+    // a bad packet then a good one from the same input
+    protected task bad_then_good(int from, bit [7:0] hdr, bit eep = 0);
+      bit [7:0] payload[$];
+      rand_bytes($urandom_range(100, 1), payload);
+      send_to(from, hdr, payload, eep);
+      discarded[from] = 1;
+      good_packet(from);
+    endtask
+
+    // to the next port in Run after from
+    protected task good_packet(int from);
+      bit [7:0] payload[$];
+      int q = from % n_ports + 1;
+      while (!link_up(q)) q = q % n_ports + 1;
+      rand_bytes($urandom_range(20, 1), payload);
+      send_to(from, 8'(q), payload);
+    endtask
+
+    // RTR-RTE-015: an end marker alone, not counted as a discard
+    protected task empty_packets();
+      bit [7:0] none[$];
+      env.port[1].send_packet(none, 0);
+      good_packet(1);
+      env.port[2].send_packet(none, 1);
+      good_packet(2);
+    endtask
+
+    // RTR-RTE-012: port N disabled, a packet for it from port 1 is dropped
+    // at once and port 1 goes on
+    protected task dest_not_in_run();
+      int d = n_ports;
+      int st;
+      bit ok;
+      realtime t_end;
+      env.port[d].partner.report_errors = 0; // the DUT drops the link on purpose
+
+      rmap.reg_write(d, regs.port_rw[d] | 32'h1, st);
+      if (!chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("write LINK_DISABLE = 1 to port %0d", d))) return;
+      regs.write(d, regs.port_rw[d] | 32'h1);
+      t_end = $realtime + 100us;
+      while ((env.port[d].partner.link_is_up() || probe.link_run[d] === 1) && $realtime < t_end)
+        @(posedge probe.clk_sys);
+      sync_links();
+      if (link_up(d)) tb_log::fatal(name, $sformatf("port %0d still in Run 100us after LINK_DISABLE", d));
+
+      bad_then_good(1, 8'(d));
+
+      rmap.reg_write(d, regs.port_rw[d] & ~32'h1, st);
+      void'(chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("write LINK_DISABLE = 0 to port %0d", d)));
+      regs.write(d, regs.port_rw[d] & ~32'h1);
+      wait_links_up(100us, ok);
+      if (!ok) tb_log::fatal(name, $sformatf("links not up 100us after LINK_DISABLE = 0:%s", links_down()));
+      sync_links();
+      env.port[d].partner.report_errors = 1;
+    endtask
+
+    // RTR-RTE-010, RTR-RTE-011 on port 0: a reply to path N+1 is discarded
+    protected task reply_discarded();
+      rmap_cmd c = rmap.new_cmd(RMAP_READ_SINGLE, 'h109 * 4, 4);
+      bit ok;
+      c.reply_addr = '{8'h00, 8'h00, 8'h00, 8'(n_ports + 1)};
+      rmap.expect_no_reply(c, 300us, ok);
+      void'(rtr_reqs::chk("RTR-RTE-010", ok, $sformatf("reply to path address %0d: %s", n_ports + 1,
+                                                        ok ? "discarded" : "came out")));
+      discarded[0] = 1;
+    endtask
+
+    // RTR-RTE-011: ROUTE_ERR set on every input that discarded, then cleared by ERR_CLR
+    protected task route_errors();
+      for (int p = 0; p <= n_ports; p++) begin
+        int err;
+        int st;
+        if (!discarded[p]) continue;
+        read_route_err(p, err);
+        if (err < 0) continue;
+        if (!rtr_reqs::chk("RTR-RTE-011", err == 1, $sformatf("port %0d ROUTE_ERR after a discard: %0d", p, err)))
+          continue;
+        rmap.reg_write(p, ((p == 0) ? 0 : regs.port_rw[p]) | 32'h8000_0000, st);
+        void'(chk_status("RTR-CFG-010", st, RMAP_ST_OK, $sformatf("write ERR_CLR to port word %0d", p)));
+        read_route_err(p, err);
+        if (err >= 0)
+          void'(rtr_reqs::chk("RTR-RTE-011", err == 0, $sformatf("port %0d ROUTE_ERR after ERR_CLR: %0d", p, err)));
+      end
+    endtask
+  endclass
+
   /// The test named by +TEST=
   function automatic router_base_test create_test(string name, router_env env);
     router_link_up_test t_link_up;
     router_reg_reset_test t_reg_reset;
     router_reg_access_test t_reg_access;
+    router_path_test t_path;
+    router_logical_test t_logical;
+    router_discard_test t_discard;
     case (name)
       "router_link_up_test": begin t_link_up = new(env); return t_link_up; end
       "router_reg_reset_test": begin t_reg_reset = new(env); return t_reg_reset; end
       "router_reg_access_test": begin t_reg_access = new(env); return t_reg_access; end
+      "router_path_test": begin t_path = new(env); return t_path; end
+      "router_logical_test": begin t_logical = new(env); return t_logical; end
+      "router_discard_test": begin t_discard = new(env); return t_discard; end
       default: return null;
     endcase
   endfunction

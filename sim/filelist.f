@@ -3,6 +3,7 @@ sim/common/spw_codec_utils.sv
 sim/common/ds_if.sv
 sim/common/tb_log_pkg.sv
 sim/common/spw_link_pkg.sv
+sim/common/spw_pkt_pkg.sv
 sim/codec/host_if.sv
 sim/codec/host_pkg.sv
 sim/codec/codec_env_pkg.sv
@@ -12,6 +13,7 @@ sim/router/router_probe_if.sv
 sim/router/rtr_req_pkg.sv
 sim/router/rmap_pkg.sv
 sim/router/router_reg_pkg.sv
+sim/router/router_sb_pkg.sv
 sim/router/router_env_pkg.sv
 sim/router/router_tests_pkg.sv
 sim/router/router_top.sv

@@ -195,8 +195,9 @@ package rmap_pkg;
   /// port's partner and the reply is expected back on the same port: the
   /// default reply address is the path {0, 0, 0, port}.
   ///
-  /// Every packet the DUT sends comes here; one that is not the reply being
-  /// waited for is an error. One transaction at a time.
+  /// Every packet the DUT sends that looks like a reply (is_reply()) comes
+  /// here; one that is not the reply being waited for is an error. One
+  /// transaction at a time.
   class rmap_master extends spw_pkt_listener;
     spw_port ports[];    // indexed by DUT port, set by the env
     int via_port = 1;
@@ -209,8 +210,17 @@ package rmap_pkg;
     protected mailbox #(spw_packet) rx_mb = new();
     protected semaphore lock = new(1);
 
+    // Every other packet from the DUT is routed traffic, the scoreboard's
     virtual function void on_packet(spw_packet p);
-      if (p.from_dut) void'(rx_mb.try_put(p));
+      if (p.from_dut && is_reply(p)) void'(rx_mb.try_put(p));
+    endfunction
+
+    /// A packet from the DUT that starts like a reply to this master:
+    /// initiator logical address, protocol 1, packet type reply. Test
+    /// traffic must not start this way.
+    function bit is_reply(spw_packet p);
+      return p.data.size() >= 3 && p.data[0] == initiator_la && p.data[1] == 8'h01 &&
+             p.data[2][7:6] == RMAP_PKT_REPLY;
     endfunction
 
     /// A command with the master's key, initiator and a new transaction ID,

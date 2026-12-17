@@ -4,13 +4,15 @@ package router_env_pkg;
   import spw_pkt_pkg::*;
   import rmap_pkg::*;
   import router_reg_pkg::*;
+  import router_sb_pkg::*;
 
   /// Everything around sw_top. port[p] plays the far end of DUT port p;
   /// index 0 is unused, since port 0 is internal.
   ///
   ///   port[p] characters --> pmon[p] --> packets and time-codes, both directions
   ///   pmon[*] packets --> rmap (replies from the DUT)
-  ///   regs: register map mirror, kept by the tests
+  ///                   --> sb (every other packet, both directions)
+  ///   regs: register map mirror, kept by the tests; sb routes by its table
   class router_env;
     int n_ports;
     virtual router_probe_if probe;
@@ -18,6 +20,7 @@ package router_env_pkg;
     spw_pkt_monitor pmon[];
     rmap_master rmap;
     router_reg_model regs;
+    router_scoreboard sb; // built by start(), once every port is added
 
     // codec o_link_error pulses seen per DUT port
     int unsigned dut_link_errors[];
@@ -42,8 +45,11 @@ package router_env_pkg;
     endfunction
 
     task start();
-      for (int p = 1; p <= n_ports; p++) begin
+      for (int p = 1; p <= n_ports; p++)
         if (port[p] == null) tb_log::fatal("ENV", $sformatf("port %0d was not added", p));
+      sb = new(n_ports, regs, rmap, port, probe);
+      for (int p = 1; p <= n_ports; p++) begin
+        pmon[p].listeners.push_back(sb);
         port[p].run();
         pmon[p].run();
       end
@@ -55,6 +61,7 @@ package router_env_pkg;
     /// End of test: packets the DUT sent that nobody waited for
     function void final_checks();
       rmap.flush_unexpected();
+      sb.final_checks();
     endfunction
 
     protected task count_link_errors();
