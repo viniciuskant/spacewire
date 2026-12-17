@@ -9,6 +9,7 @@ router/router_probe_if.sv
 router/rtr_req_pkg.sv
 router/rmap_pkg.sv
 router/router_reg_pkg.sv
+router/router_cov_pkg.sv
 router/router_sb_pkg.sv
 router/router_env_pkg.sv
 router/router_tests_pkg.sv

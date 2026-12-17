@@ -12,6 +12,7 @@ package spw_link_pkg;
     bit got_parity_err;      // set by the receiver
     bit inject_parity_err;   // for the transmitter
     bit inject_esc_err;      // for the transmitter: NULL or TIMECODE as ESC ESC
+    bit then_mute;           // for the transmitter: mute right after this character
     bit sent;                // set by the transmitter once the last bit is out
 
     function new(ds_char_kind_e typ = SPW_CHAR_NULL, bit [7:0] data = 0);
@@ -469,6 +470,19 @@ package spw_link_pkg;
       pending.push_back(c);
     endfunction
 
+    /// Queues c ahead of everything else: a fault goes out at the next
+    /// character slot, in the middle of whatever is being sent
+    function void queue_first(spw_char c);
+      pending.push_front(c);
+    endfunction
+
+    /// Drops every queued character, as if it had been sent: after a link
+    /// drop, the rest of a packet must not start a new one
+    function void flush();
+      foreach (pending[i]) pending[i].sent = 1;
+      pending.delete();
+    endfunction
+
     /// Sends c and waits until it is out
     task send(spw_char c);
       queue(c);
@@ -495,6 +509,7 @@ package spw_link_pkg;
         else if (pending.size() > 0 && can_send(pending[0])) begin
           spw_char c = pending.pop_front();
           send_char(c);
+          if (c.then_mute) mute = 1; // before anything else can go out
           c.sent = 1;
         end
         else if (partner.tx_enabled()) begin

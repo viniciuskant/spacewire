@@ -5,6 +5,7 @@ package router_tests_pkg;
   import rmap_pkg::*;
   import router_reg_pkg::*;
   import router_sb_pkg::*;
+  import router_cov_pkg::*;
   import spw_defines_pkg::*;
   import spw_link_pkg::*;
   import spw_pkt_pkg::*;
@@ -210,26 +211,37 @@ package router_tests_pkg;
     typedef enum { FAULT_PARITY, FAULT_ESC, FAULT_DISCONNECT } fault_e;
 
     // Makes the DUT drop the link of port p from the partner's side:
-    //   FAULT_PARITY      a NULL with a parity error
-    //   FAULT_ESC         ESC ESC
-    //   FAULT_DISCONNECT  no transitions on D and S until the DUT leaves Run
-    // Returns once the DUT is out of Run; the link then restarts on its own
-    // (restore_links()). The partner's errors on the way down are expected.
+    //   FAULT_PARITY      a NULL with a parity error, at the next character slot
+    //   FAULT_ESC         ESC ESC, at the next character slot
+    //   FAULT_DISCONNECT  no transitions on D and S
+    // After the fault the partner stays silent until it sees the link go
+    // down too: whatever it sent in between would never reach the DUT, yet
+    // the packet monitor would count it (an EOP there would make a cut
+    // packet look whole). Returns once both ends are out of Run; the link
+    // then restarts on its own (restore_links()). The partner's errors on
+    // the way down are expected.
     protected task inject_fault(int p, fault_e f);
       spw_char c = new(SPW_CHAR_NULL);
+      bit rx = env.pmon[p].in_packet(0), tx = env.pmon[p].in_packet(1);
+      env.cov.cg_fault.sample(int'(f), (rx && tx) ? PH_BOTH : rx ? PH_RX_PACKET : tx ? PH_TX_PACKET : PH_IDLE);
       env.port[p].partner.report_errors = 0;
       case (f)
         FAULT_PARITY: begin
           c.inject_parity_err = 1;
-          env.port[p].tx.queue(c);
+          c.then_mute = 1;
+          env.port[p].tx.queue_first(c);
+          wait (c.sent);
         end
         FAULT_ESC: begin
           c.inject_esc_err = 1;
-          env.port[p].tx.queue(c);
+          c.then_mute = 1;
+          env.port[p].tx.queue_first(c);
+          wait (c.sent);
         end
-        FAULT_DISCONNECT: env.port[p].tx.mute = 1;
+        default: env.port[p].tx.mute = 1;
       endcase
       wait_dut_down(p);
+      while (env.port[p].partner.link_is_up()) @(posedge probe.clk_sys);
       env.port[p].tx.mute = 0;
     endtask
 
@@ -238,7 +250,12 @@ package router_tests_pkg;
       if (dis) env.port[p].partner.report_errors = 0; // the DUT drops the link on purpose
       write_word(p, dis ? regs.port_rw[p] | 32'h1 : regs.port_rw[p] & ~32'h1,
                  dis ? " (LINK_DISABLE = 1)" : " (LINK_DISABLE = 0)");
-      if (dis) wait_dut_down(p);
+      if (dis) begin
+        wait_dut_down(p);
+        // and the partner, so that later packets are clearly after the change
+        while (env.port[p].partner.link_is_up()) @(posedge probe.clk_sys);
+        #(2us);
+      end
     endtask
 
     protected task wait_dut_down(int p, realtime tmo = 100us);
@@ -984,22 +1001,13 @@ package router_tests_pkg;
       check_no_dut_link_errors_but(1, n_ports);
     endtask
 
-    // 40 bytes, then a byte with a parity error, then nothing
+    // 40 bytes, then a byte with a parity error, then nothing. The
+    // scoreboard expects what went in at b, ended by an EEP (on_partial).
     protected task source_drop(int a, int b);
-      rtr_expect e = new();
       bit [7:0] payload[$];
       spw_char c;
       int k = 40;
       rand_bytes(k + 1, payload);
-
-      e.in_port = a;
-      e.out_port = b;
-      e.data = payload; // the byte with the bad parity may or may not get in
-      e.eep = 1;
-      e.cut_ok = 1;
-      e.id = "RTR-RTE-014";
-      e.what = "source link dropped after 40 bytes";
-      env.sb.expect_packet(e);
 
       env.port[a].partner.report_errors = 0;
       c = new(SPW_CHAR_DATA, 8'(b));
@@ -1291,6 +1299,153 @@ package router_tests_pkg;
     endfunction
   endclass
 
+  /// Everything at once for run_time (+RUN_US=<n> sets it in us), with a
+  /// random routing table, while links drop at random:
+  ///   - every port sends packets: path to any port (itself too), logical
+  ///     through the table, invalid headers, lone end markers; lengths
+  ///     around the 64-entry FIFOs, 1 in 10 ended by an EEP
+  ///   - one port at a time sends a time-code, mostly the next valid one
+  ///   - RMAP writes and reads through port 1; now and then TC_EN flips
+  ///   - every 200 to 600 us a random port other than 1 gets a parity, ESC
+  ///     or disconnect fault
+  /// The scoreboard, router_sva and the coverage do the checking. With
+  /// today's RTL, logical routing is an XFAIL (RTR-REG-021).
+  class router_random_test extends router_base_test;
+    realtime run_time = 5ms;
+    bit stop;
+    bit tc_hold;    // no time-codes while TC_EN changes
+    bit faulting[];
+    bit [7:0] las[$];
+
+    function new(router_env env);
+      int us;
+      super.new(env, "router_random_test");
+      if ($value$plusargs("RUN_US=%d", us)) run_time = us * 1us;
+      test_timeout = run_time + 30ms;
+    endfunction
+
+    virtual task body();
+      bring_up();
+      env.sb.late_routing_ok = 1;
+      // a reply can wait behind a long packet from every other input
+      rmap.reply_slack = n_ports * 400us;
+      faulting = new[n_ports + 1];
+      routing_table();
+
+      for (int p = 1; p <= n_ports; p++) begin
+        automatic int from = p;
+        fork
+          stream(from);
+        join_none
+      end
+      fork
+        timecodes();
+        faults();
+        rmap_traffic();
+      join_none
+      #(run_time);
+      stop = 1;
+      wait fork;
+      restore_links();
+      wait_traffic(5ms);
+    endtask
+
+    // up to 16 logical addresses, 3 in 4 with a valid entry to a random port
+    protected task routing_table();
+      int n = (2 * n_ports + 2 < 16) ? 2 * n_ports + 2 : 16;
+      for (int i = 0; i < n; i++) begin
+        bit [7:0] la = 8'h41 + 8'(i); // 0x40 is the RMAP master's initiator address
+        las.push_back(la);
+        if ($urandom_range(3) != 0) set_route(la, $urandom_range(n_ports, 1), $urandom_range(1));
+      end
+    endtask
+
+    protected task stream(int from);
+      while (!stop) begin
+        bit [7:0] payload[$];
+        bit [7:0] hdr;
+        bit empty;
+        int unsigned len;
+        bit eep = $urandom_range(9) == 0;
+        randcase
+          10: len = $urandom_range(3);
+          50: len = $urandom_range(62, 4);
+          15: len = $urandom_range(66, 63); // around the FIFO depth
+          20: len = $urandom_range(150, 67);
+          5:  len = $urandom_range(300, 151);
+        endcase
+        randcase
+          62: hdr = 8'($urandom_range(n_ports, 1));
+          25: hdr = las[$urandom_range(las.size() - 1)];
+          10: hdr = (n_ports < 31 && $urandom_range(1)) ? 8'($urandom_range(31, n_ports + 1)) : 8'hFF;
+          3:  empty = 1;
+        endcase
+        if (empty) begin
+          env.port[from].send_packet(payload, eep);
+        end
+        else begin
+          rand_bytes(len, payload);
+          send_to(from, hdr, payload, eep);
+        end
+        #($urandom_range(20) * 1us);
+      end
+    endtask
+
+    // one at a time, from a port in Run: mostly the next valid time-code
+    protected task timecodes();
+      while (!stop) begin
+        int p = $urandom_range(n_ports, 1);
+        bit [7:0] v;
+        spw_char c;
+        #($urandom_range(60, 20) * 1us);
+        if (faulting[p] || !link_up(p) || tc_hold) continue;
+        v = ($urandom_range(9) != 0) ? 8'(6'(env.sb.tc_reg + 1)) : 8'($urandom_range(63));
+        c = new(SPW_CHAR_TIMECODE, v);
+        env.port[p].tx.send(c);
+      end
+    endtask
+
+    // The rest of a packet cut by the fault is dropped from the partner's
+    // queue: sent after the link is back, it would be a new packet
+    protected task faults();
+      while (!stop) begin
+        int p;
+        realtime t_end;
+        #($urandom_range(600, 200) * 1us);
+        if (stop) break;
+        p = $urandom_range(n_ports, 2);
+        faulting[p] = 1;
+        inject_fault(p, fault_e'($urandom_range(2)));
+        while (env.port[p].partner.link_is_up()) @(posedge probe.clk_sys);
+        env.port[p].tx.flush();
+        t_end = $realtime + 200us;
+        while (!link_up(p) && $realtime < t_end) @(posedge probe.clk_sys);
+        if (!link_up(p)) tb_log::fatal(name, $sformatf("port %0d not back in Run 200us after its fault", p));
+        env.port[p].partner.report_errors = 1;
+        faulting[p] = 0;
+      end
+    endtask
+
+    protected task rmap_traffic();
+      while (!stop) begin
+        #($urandom_range(200, 50) * 1us);
+        randcase
+          4: check_write('h106, $urandom(), "RTR-CFG-010", " (GENERAL_PURPOSE)");
+          3: check_read('h109);
+          1: begin
+            // the model takes the new TC_EN with the reply: let the last
+            // time-code through first, and send none until the write is done
+            tc_hold = 1;
+            #(10us);
+            check_write('h107, 32'(!regs.tc_en), "RTR-CFG-010", " (TC_EN)");
+            tc_hold = 0;
+          end
+        endcase
+      end
+      if (!regs.tc_en) check_write('h107, 1, "RTR-CFG-010", " (TC_EN back on)");
+    endtask
+  endclass
+
   /// The test named by +TEST=
   function automatic router_base_test create_test(string name, router_env env);
     router_link_up_test t_link_up;
@@ -1304,6 +1459,7 @@ package router_tests_pkg;
     router_port_error_test t_port_error;
     router_run_div_test t_run_div;
     router_hotspot_test t_hotspot;
+    router_random_test t_random;
     case (name)
       "router_link_up_test": begin t_link_up = new(env); return t_link_up; end
       "router_reg_reset_test": begin t_reg_reset = new(env); return t_reg_reset; end
@@ -1316,6 +1472,7 @@ package router_tests_pkg;
       "router_port_error_test": begin t_port_error = new(env); return t_port_error; end
       "router_run_div_test": begin t_run_div = new(env); return t_run_div; end
       "router_hotspot_test": begin t_hotspot = new(env); return t_hotspot; end
+      "router_random_test": begin t_random = new(env); return t_random; end
       default: return null;
     endcase
   endfunction

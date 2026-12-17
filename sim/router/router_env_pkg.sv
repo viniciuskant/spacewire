@@ -5,6 +5,7 @@ package router_env_pkg;
   import rmap_pkg::*;
   import router_reg_pkg::*;
   import router_sb_pkg::*;
+  import router_cov_pkg::*;
 
   /// Everything around sw_top. port[p] plays the far end of DUT port p;
   /// index 0 is unused, since port 0 is internal.
@@ -21,6 +22,7 @@ package router_env_pkg;
     rmap_master rmap;
     router_reg_model regs;
     router_scoreboard sb; // built by start(), once every port is added
+    router_cov cov;
 
     // codec o_link_error pulses seen per DUT port
     int unsigned dut_link_errors[];
@@ -34,6 +36,7 @@ package router_env_pkg;
       rmap = new();
       rmap.ports = new[n_ports + 1];
       regs = new(n_ports);
+      cov = new(n_ports);
     endfunction
 
     /// Builds port p on its D/S interface. Call for every port before start().
@@ -47,12 +50,13 @@ package router_env_pkg;
     task start();
       for (int p = 1; p <= n_ports; p++)
         if (port[p] == null) tb_log::fatal("ENV", $sformatf("port %0d was not added", p));
-      sb = new(n_ports, regs, rmap, port, probe);
+      sb = new(n_ports, regs, rmap, port, probe, cov);
       for (int p = 1; p <= n_ports; p++) begin
         pmon[p].listeners.push_back(sb);
         port[p].run();
         pmon[p].run();
       end
+      sb.run();
       fork
         count_link_errors();
       join_none
@@ -62,6 +66,7 @@ package router_env_pkg;
     function void final_checks();
       rmap.flush_unexpected();
       sb.final_checks();
+      cov.report();
     endfunction
 
     protected task count_link_errors();

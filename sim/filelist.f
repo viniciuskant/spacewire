@@ -13,6 +13,7 @@ sim/router/router_probe_if.sv
 sim/router/rtr_req_pkg.sv
 sim/router/rmap_pkg.sv
 sim/router/router_reg_pkg.sv
+sim/router/router_cov_pkg.sv
 sim/router/router_sb_pkg.sv
 sim/router/router_env_pkg.sv
 sim/router/router_tests_pkg.sv

@@ -117,6 +117,7 @@ module router_top;
     disable fork;
 
     env.final_checks();
+    dut.u_sva.report_checks(); // router_sva, bound into sw_top
     rtr_reqs::report();
     tb_log::summary();
     $finish;
