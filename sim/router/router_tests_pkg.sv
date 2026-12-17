@@ -1314,6 +1314,10 @@ package router_tests_pkg;
     realtime run_time = 5ms;
     bit stop;
     bit tc_hold;    // no time-codes while TC_EN changes
+    // A time-code and a fault on its port at the same time: the receiver
+    // only trusts a character once the next one's parity checks, so the
+    // router may drop the time-code the monitor saw. Faults wait for this.
+    bit tc_busy;
     bit faulting[];
     bit [7:0] las[$];
 
@@ -1401,7 +1405,10 @@ package router_tests_pkg;
         if (faulting[p] || !link_up(p) || tc_hold) continue;
         v = ($urandom_range(9) != 0) ? 8'(6'(env.sb.tc_reg + 1)) : 8'($urandom_range(63));
         c = new(SPW_CHAR_TIMECODE, v);
+        tc_busy = 1;
         env.port[p].tx.send(c);
+        #(2us); // the next character's parity confirms it
+        tc_busy = 0;
       end
     endtask
 
@@ -1415,12 +1422,17 @@ package router_tests_pkg;
         if (stop) break;
         p = $urandom_range(n_ports, 2);
         faulting[p] = 1;
+        wait (!tc_busy);
         inject_fault(p, fault_e'($urandom_range(2)));
         while (env.port[p].partner.link_is_up()) @(posedge probe.clk_sys);
         env.port[p].tx.flush();
-        t_end = $realtime + 200us;
+        // usually about 21 us; a restart can be knocked back, e.g. by a
+        // time-code from the DUT that reaches the partner in Connecting
+        t_end = $realtime + 1ms;
         while (!link_up(p) && $realtime < t_end) @(posedge probe.clk_sys);
-        if (!link_up(p)) tb_log::fatal(name, $sformatf("port %0d not back in Run 200us after its fault", p));
+        if (!link_up(p)) tb_log::fatal(name, $sformatf("port %0d not back in Run 1ms after its fault", p));
+        if ($realtime > t_end - 900us)
+          tb_log::warning(name, $sformatf("port %0d took %0t to come back after its fault", p, $realtime - (t_end - 1ms)));
         env.port[p].partner.report_errors = 1;
         faulting[p] = 0;
       end

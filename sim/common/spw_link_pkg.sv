@@ -521,10 +521,11 @@ package spw_link_pkg;
       end
     endtask
 
-    // takes the credit for an N-Char
+    // takes the credit for an N-Char; time-codes only go out in Run
     protected function bit can_send(spw_char c);
       if (!partner.tx_enabled()) return 0;
       if (c.is_nchar()) return partner.take_tx_credit();
+      if (c.typ == SPW_CHAR_TIMECODE) return partner.link_is_up();
       return 1;
     endfunction
 

@@ -3,7 +3,9 @@
 
 Reads the RTR-* requirements of the spec and the per-requirement table that
 every router run prints at its end, and prints:
-  - each run with its result,
+  - each run with its result, and for a run that did not pass its first
+    error (errors outside the requirement checks, e.g. the scoreboard's,
+    only show up here),
   - each requirement with its pass/fail/xfail counts summed over all runs,
     and whether it was checked at all.
 
@@ -33,11 +35,18 @@ def read_spec(path):
 
 
 def read_log(path):
-    """(result, {id: (pass, fail, xfail)})"""
+    """(result, {id: (pass, fail, xfail)}, first error line, error count, last line)"""
     rows = {}
     result = "NO END"  # crashed, killed or timed out before the summary
+    first_err, n_err, last = "", 0, ""
     with open(path, errors="replace") as f:
         for line in f:
+            if line.strip():
+                last = line.rstrip()
+            if " ERROR " in line or " FATAL " in line:
+                n_err += 1
+                if not first_err:
+                    first_err = line.rstrip()
             m = REQ_ROW.match(line)
             if m:
                 rows[m.group(1)] = tuple(int(x) for x in m.groups()[1:])
@@ -45,7 +54,7 @@ def read_log(path):
                 result = "PASSED"
             elif "*** TEST FAILED ***" in line:
                 result = "FAILED"
-    return result, rows
+    return result, rows, first_err, n_err, last
 
 
 def main():
@@ -66,8 +75,16 @@ def main():
         if not m:
             continue
         n, test = int(m.group(1)), m.group(2)
-        result, rows = read_log(path)
-        runs.append((n, test, result))
+        if test.startswith("router_"):
+            test = test[len("router_"):]
+        result, rows, first_err, n_err, last = read_log(path)
+        if result == "PASSED":
+            detail = ""
+        elif first_err:
+            detail = f"{n_err} errors, first: {first_err}"
+        else:
+            detail = f"last line: {last}" if last else "empty log"
+        runs.append((n, test, result, detail))
         if result != "PASSED":
             bad_runs += 1
         for rid, counts in rows.items():
@@ -75,8 +92,10 @@ def main():
             for i in range(3):
                 t[i] += counts[i]
             t[3] += 1
-    for n, test, result in sorted(runs):
+    for n, test, result, detail in sorted(runs):
         print(f"  {n:>3}  {test:<28} {result}")
+        if detail:
+            print(f"         {detail[:200]}")
 
     print()
     print("Requirements")

@@ -551,6 +551,11 @@ package router_sb_pkg;
     protected function void predict_tc(spw_timecode t);
       bit [7:0] v = t.value;
       bit valid;
+      // the router only takes time-codes on a link in Run
+      if (!dest_up(t.port)) begin
+        tb_log::info("SB", $sformatf("time-code %02h into port %0d, not in Run: ignored", v, t.port), LOG_MEDIUM);
+        return;
+      end
       if (v[7:6] != 2'b00) begin
         // RTR-TC-007: ignored by the router; today's RTL takes it, so the
         // model's register and the router's may differ from here on
@@ -574,19 +579,28 @@ package router_sb_pkg;
       end
     endfunction
 
+    // Matches t with the time-codes expected out of its port, in order.
+    // The ones it overtakes did not come out: an error unless optional, so
+    // that one time-code the router did not forward costs one error, not
+    // one for every time-code after it.
     protected function void check_tc(spw_timecode t);
       int q = t.port;
       string deps[$];
       if (tc_exp.exists(q))
-        foreach (tc_exp[q][i]) begin
+        foreach (tc_exp[q][i])
           if (tc_exp[q][i].value == t.value) begin
-            void'(rtr_reqs::chk_dep("RTR-TC-004", tc_exp[q][i].deps, 1,
+            for (int n = 0; n < i; n++) begin
+              rtr_tc_expect skipped = tc_exp[q].pop_front();
+              if (!skipped.optional)
+                void'(rtr_reqs::chk_dep("RTR-TC-004", skipped.deps, 0,
+                  $sformatf("time-code %02h did not come out of port %0d, %02h after it did",
+                            skipped.value, q, t.value)));
+            end
+            void'(rtr_reqs::chk_dep("RTR-TC-004", tc_exp[q][0].deps, 1,
               $sformatf("time-code %02h out of port %0d", t.value, q)));
-            for (int n = 0; n <= i; n++) void'(tc_exp[q].pop_front());
+            void'(tc_exp[q].pop_front());
             return;
           end
-          if (!tc_exp[q][i].optional) break;
-        end
       // the link is just coming up: the router saw it in Run before the
       // model did
       if (!dest_up(q) || t_change[q] > $realtime - 2us) begin
