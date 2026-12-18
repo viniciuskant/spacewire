@@ -14,6 +14,9 @@ mkdir -p "$TMP_DIR"
 echo ">> Running Synthesis..."
 cd "$TMP_DIR"
 
-dc_shell -f "$SCRIPTS_DIR/dc_top.tcl" 2>&1 | tee -i syn.log
+dcnxt_shell -topo -f "$SCRIPTS_DIR/dc_top.tcl" 2>&1 | tee -i syn.log
+
+sleep 2
+grep -v "/" $DC_DIR/current_run_codec/reports/3_inc_compile_area_full.rpt | grep -vE "^[[:space:]]+[0-9]" > $DC_DIR/current_run_codec/reports/3_inc_compile_area_hierarchy.rpt
 
 echo ">> Synthesis Done!"

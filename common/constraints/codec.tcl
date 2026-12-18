@@ -30,7 +30,10 @@ namespace eval spw_codec {
         cdc::each sync_2ff_impl sync_2ff   $tx_cdc
         cdc::each afifo_impl    async_fifo $tx_cdc
 
-        set_dont_touch [get_cells ${pfx}u_rx/rx_rstn_reg*]
+
+        ## TODO removi essa linha, pq ela impede o mapeamento, apenas para carater de
+        # teste coloquei ela no script compile.tcl diretamete
+        # set_dont_touch [get_cells ${pfx}u_rx/rx_rstn_reg*]
     }
 
     # Codec constraints:

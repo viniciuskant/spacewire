@@ -6,7 +6,7 @@ RTL_DIR="${SCRIPT_DIR}/rtl"
 TESTS_DIR="${SCRIPT_DIR}/tests"
 BUILD_DIR="${SCRIPT_DIR}/build"
 WAVES_DIR="${SCRIPT_DIR}/waves"
-SRAM_DIR="${SCRIPT_DIR}/sg13g2_sram/verilog"
+SRAM_DIR="${PROJECT_ROOT}/common/pdk/ihp130/sg13g2_sram/verilog"
 # modelos das células IHP instanciadas no RTL (rx_ds_fe), só para simulação
 CELLS="${TESTS_DIR}/models/ihp_cells.sv"
 

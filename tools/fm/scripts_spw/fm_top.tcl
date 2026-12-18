@@ -18,6 +18,9 @@ set SCRIPTS_DIR "${FM_DIR}/scripts_spw"
 
 source "${SCRIPTS_DIR}/fm_setup.tcl"
 
+set_host_options -max_cores 16
+
+
 set mv_use_fm_gui false
 set sh_new_variables true
 
@@ -29,7 +32,10 @@ if {[info exists SRAM_LIBRARY]} {
 }
 
 set synopsys_auto_setup true
-set_svf "${DC_DIR}/current_run_spw/outputs/svf/${DESIGN}_netlist.svf"
+set hdlin_unresolved_modules error
+
+
+set_svf "${DC_DIR}/current_run_spw/N_PORTS_${N_PORTS}/outputs/svf/${DESIGN}_netlist.svf"
 
 set v_files {}
 lappend v_files "$RTL_DIR/spw_pkg.sv"
@@ -38,25 +44,50 @@ set v_files [concat $v_files [split [exec find "$RTL_DIR/rmap" -name "*.sv"] "\n
 set v_files [concat $v_files [split [exec find "$RTL_DIR/codec" -name "*.sv"] "\n"]]
 set v_files [concat $v_files [split [exec find "$RTL_DIR/router" -name "*.sv"] "\n"]]
 set v_files [concat $v_files [split [exec find "$RTL_DIR/top" -name "*.sv"] "\n"]]
-read_sverilog -container r -lib WORK -vcs $v_files
 
-get_designs -quiet r:/*
+set my_defines [list SYNTHESIS]
+read_sverilog -container r -lib WORK -define $my_defines -vcs $v_files
 
-set_top r:/WORK/$DESIGN
+# set_top r:/WORK/$DESIGN
+set_top r:/WORK/$DESIGN -parameter "N_PORTS=$N_PORTS"
 
-read_verilog -container i -lib WORK "$DC_DIR/current_run_spw/outputs/netlist/${DESIGN}_netlist.v"
 
-set_top i:/WORK/$DESIGN
+# report_black_boxes -r -unresolved
+# report_parameters r:/WORK/$DESIGN
+# report_design_hierarchy -r
+
+# get_designs r:/WORK/*
+
+
+get_designs -quiet r:/*sw_in_ctrl_N_PORTS8*
+
+# exit
+
+read_verilog -container i -lib WORK "$DC_DIR/current_run_spw/N_PORTS_${N_PORTS}/outputs/netlist/${DESIGN}_netlist.v"
+
+set_top i:/WORK/$DESIGN_PORTS
 
 match
 #apos o match da para aplicar comandos para tentar achar certos erros e poupar o tempo o verify
 
-verify
-analyze_points -failing
+# report_svf_operation -status rejected -command constant
+# report_svf_operation -status rejected -command ungroup
+# ## Para analisar se os nomes batem
+# report_designs r:/WORK/* 
 
-report_status > $REPORTS_DIR/formality_status.rpt
+report_hdlin_mismatches
+
+set ok [verify]
+if {!$ok} {
+    analyze_points -failing
+}
+
+
+# 3) relatórios (sempre)
+report_status         > $REPORTS_DIR/formality_status.rpt
 report_failing_points > $REPORTS_DIR/formality_failing.rpt
-report_aborted > $REPORTS_DIR/formality_aborted.rpt
+report_aborted        > $REPORTS_DIR/formality_aborted.rpt
 report_unmatched_points > $REPORTS_DIR/formality_unmatched.rpt
 
-# exit
+exit
+exit
