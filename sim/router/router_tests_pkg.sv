@@ -212,7 +212,7 @@ package router_tests_pkg;
 
     // Makes the DUT drop the link of port p from the partner's side:
     //   FAULT_PARITY      a NULL with a parity error, at the next character slot
-    //   FAULT_ESC         ESC ESC, at the next character slot
+    //   FAULT_ESC         ESC ESC and a NULL, at the next character slot
     //   FAULT_DISCONNECT  no transitions on D and S
     // After the fault the partner stays silent until it sees the link go
     // down too: whatever it sent in between would never reach the DUT, yet
@@ -233,10 +233,16 @@ package router_tests_pkg;
           wait (c.sent);
         end
         FAULT_ESC: begin
+          // the error is in the last bits of ESC ESC, and the DUT's receiver
+          // runs on the recovered clock: it needs a few more bit edges to
+          // decode them, or it would only see a disconnect. A NULL after it
+          // carries nothing the packet monitor counts.
+          spw_char tail = new(SPW_CHAR_NULL);
           c.inject_esc_err = 1;
-          c.then_mute = 1;
-          env.port[p].tx.queue_first(c);
-          wait (c.sent);
+          tail.then_mute = 1;
+          env.port[p].tx.queue_first(tail);
+          env.port[p].tx.queue_first(c); // goes out first
+          wait (tail.sent);
         end
         default: env.port[p].tx.mute = 1;
       endcase

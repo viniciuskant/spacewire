@@ -216,9 +216,9 @@ parity error.
 === Link status
 
 [[RTR-PORT-010]]RTR-PORT-010:: `LINK_STATE` and `LINK_RUN` shall show the codec state at the time of the read.
-[[RTR-PORT-011]]RTR-PORT-011:: When a link leaves Run because of an error, the cause shall be recorded in a sticky bit of the port word ([SpW] 5.5.8.4 a.5): `ERR_DISCONNECT`, `ERR_PARITY`, `ERR_ESC` or `ERR_CREDIT`. *[RTL pending]*
-[[RTR-PORT-012]]RTR-PORT-012:: The codec shall report the cause of each link error to the router as separate signals. `o_link_error` is the OR of them. *[RTL pending]*
-[[RTR-PORT-013]]RTR-PORT-013:: `ERR_CREDIT` shall record both ECSS credit errors: an N-Char received with no RX credit left, and an FCT that takes the TX credit above 56. It shall also record an overflow of the codec's clock-crossing N-Char FIFO. That overflow is not an ECSS error: it happens only when N-Chars arrive faster than `clk_sys` can take them (a receiver overrun), never because of a lack of credit. *[RTL pending]*
+[[RTR-PORT-011]]RTR-PORT-011:: When a link leaves Run because of an error, the cause shall be recorded in a sticky bit of the port word ([SpW] 5.5.8.4 a.5): `ERR_DISCONNECT`, `ERR_PARITY`, `ERR_ESC` or `ERR_CREDIT`.
+[[RTR-PORT-012]]RTR-PORT-012:: The codec shall report the cause of each link error to the router as separate signals. `o_link_error` is the OR of them.
+[[RTR-PORT-013]]RTR-PORT-013:: `ERR_CREDIT` shall record both ECSS credit errors: an N-Char received with no RX credit left, and an FCT that takes the TX credit above 56. It shall also record an overflow of the codec's clock-crossing N-Char FIFO. That overflow is not an ECSS error: it happens only when N-Chars arrive faster than `clk_sys` can take them (a receiver overrun), never because of a lack of credit.
 [[RTR-PORT-014]]RTR-PORT-014:: Leaving Run because `LINK_DISABLE` was set is not an error and shall not set an error bit.
 [[RTR-PORT-015]]RTR-PORT-015:: Errors outside Run (during link start-up) shall not set error bits. The link only restarts.
 [[RTR-PORT-016]]RTR-PORT-016:: Sticky bits shall stay set until software writes `ERR_CLR` = 1 to the port word. An error that occurs in the same cycle as the clear shall stay set.
@@ -248,8 +248,8 @@ The first data character of a packet (the header) selects the output port.
 
 [[RTR-RTE-001]]RTR-RTE-001:: A packet with header 0 to N shall be sent to port (header), with the header deleted ([SpW] 5.6.8.3).
 [[RTR-RTE-002]]RTR-RTE-002:: A packet with header 32 to 254 shall be sent to the port in its routing table entry when the entry is valid ([SpW] 5.6.8.4).
-[[RTR-RTE-003]]RTR-RTE-003:: A routing table entry shall be able to select any port from 0 to N, including the configuration port. *[RTL pending]*
-[[RTR-RTE-004]]RTR-RTE-004:: Each routing table entry shall have a `DELETE_HDR` bit. When it is 1, the logical address shall be deleted before the packet is forwarded; when 0, it shall be kept ([SpW] 5.6.8.6). *[RTL pending]*
+[[RTR-RTE-003]]RTR-RTE-003:: A routing table entry shall be able to select any port from 0 to N, including the configuration port.
+[[RTR-RTE-004]]RTR-RTE-004:: Each routing table entry shall have a `DELETE_HDR` bit. When it is 1, the logical address shall be deleted before the packet is forwarded; when 0, it shall be kept ([SpW] 5.6.8.6).
 [[RTR-RTE-005]]RTR-RTE-005:: Only one character, the header, shall be deleted. The character exposed by the deletion shall not be looked at by this router ([SpW] 5.6.8.6 b).
 [[RTR-RTE-006]]RTR-RTE-006:: A packet may be routed back out of the port it arrived on.
 
@@ -260,7 +260,7 @@ The first data character of a packet (the header) selects the output port.
 * its header is 255;
 * its header is a logical address whose routing table entry is invalid;
 * its destination port is not in Run when the header is processed.
-[[RTR-RTE-011]]RTR-RTE-011:: Each discard shall set `ROUTE_ERR` in the port word of the input port, including port 0 ([SpW] 5.6.8.5 b, d). *[RTL pending]*
+[[RTR-RTE-011]]RTR-RTE-011:: Each discard shall set `ROUTE_ERR` in the port word of the input port, including port 0 ([SpW] 5.6.8.5 b, d).
 [[RTR-RTE-012]]RTR-RTE-012:: A destination that is not in Run shall cause an immediate discard. The router shall not wait for the link to come up.
 [[RTR-RTE-013]]RTR-RTE-013:: If the destination link leaves Run while a packet is being forwarded, the input shall write an EEP to the destination, discard the rest of the packet, and set `ROUTE_ERR`.
 [[RTR-RTE-014]]RTR-RTE-014:: If the source link leaves Run while a packet is being forwarded, the packet shall reach its destination ended by an EEP.
@@ -422,8 +422,8 @@ the map is the same for every `N_PORTS`.
 
 Port word after reset with the link down: `0x0000_0136`. With the link in Run: `0x000D_0136`.
 
-[[RTR-REG-010]]RTR-REG-010:: The port words shall have the layout above. *[RTL pending]*: `mem_router` has `LINK_ERR` at bit 19 and `ERR_CLR` at bit 20, and no `LINK_RUN`, `ROUTE_ERR` or cause bits.
-[[RTR-REG-011]]RTR-REG-011:: The port 0 word shall implement only `ROUTE_ERR` and `ERR_CLR`. *[RTL pending]*
+[[RTR-REG-010]]RTR-REG-010:: The port words shall have the layout above.
+[[RTR-REG-011]]RTR-REG-011:: The port 0 word shall implement only `ROUTE_ERR` and `ERR_CLR`.
 [[RTR-REG-012]]RTR-REG-012:: `ERR_CLR` shall read 0, so writing back a word just read never clears an error. A sticky error is only cleared by a write with bit 31 = 1.
 
 `ERR_CLR` is a separate bit instead of write-1-to-clear on the error bits because
@@ -445,8 +445,8 @@ error set would clear the error before anyone saw it.
 
 Example: `0x8000_0103` routes to port 3 and deletes the header.
 
-[[RTR-REG-020]]RTR-REG-020:: A write with `VALID` = 1 and `PORT` > N shall store an invalid entry (all fields 0). *[RTL pending]*
-[[RTR-REG-021]]RTR-REG-021:: Every entry shall be invalid after reset. *[RTL pending]*: the table has no `VALID` bit today; 0 means "no route", so port 0 cannot be selected.
+[[RTR-REG-020]]RTR-REG-020:: A write with `VALID` = 1 and `PORT` > N shall store an invalid entry (all fields 0).
+[[RTR-REG-021]]RTR-REG-021:: Every entry shall be invalid after reset.
 
 `VALID` is needed because port 0 is a legal destination, so a zero port number
 can no longer mean "no route".
@@ -553,10 +553,6 @@ Requirements the RTL does not meet yet, and the change each one needs.
 |Requirement |RTL change
 
 |<<RTR-GEN-002>> |Add the identity and key parameters to `sw_top`, `mem_router` and `RMAP`
-|<<RTR-PORT-011>> to <<RTR-PORT-013>> |Codec: output the error cause (disconnect, parity, ESC, credit: RX credit, TX credit or RX overrun). `mem_router`: four sticky cause bits
-|<<RTR-RTE-003>>, <<RTR-REG-020>>, <<RTR-REG-021>> |`mem_router`: `VALID` bit and port 0 in table writes. `lookup_arb`: carry `VALID` and `DELETE_HDR`. `sw_in_ctrl`: treat `VALID` = 0 as no route
-|<<RTR-RTE-004>> |`sw_in_ctrl`: delete the header when the entry's `DELETE_HDR` = 1
-|<<RTR-RTE-011>>, <<RTR-REG-010>>, <<RTR-REG-011>> |`mem_router`: new port word layout, `ROUTE_ERR` from `err_route`, `LINK_RUN`
 |<<RTR-TC-007>> |`sw_tc_unit`: ignore codes with flags other than `00`
 |<<RTR-CFG-012>> |`RMAP`: a non-zero extended address jumps to the end of packet without an error code, so the reply status is wrong. Reply with status 10
 |<<RTR-CFG-013>> |`RMAP`: check start + length, not only the start address
