@@ -79,10 +79,14 @@ module sw_top #(
 
     // Estado dos links: só pelos registradores das portas (RMAP)
     logic [N_PORTS:1][2:0] link_state;
-    logic [N_PORTS:1]      link_error;
+    logic [N_PORTS:1]      link_err_disconnect;
+    logic [N_PORTS:1]      link_err_parity;
+    logic [N_PORTS:1]      link_err_esc;
+    logic [N_PORTS:1]      link_err_credit;
     // verilator lint_off UNUSEDSIGNAL
-    logic [N_PORTS:0]      err_route;       // TODO ROUTE_ERR (RTR-PORT) ainda não ligado
+    logic [N_PORTS:1]      link_error;      // OR das causas: só para monitoração (testbenches)
     // verilator lint_on UNUSEDSIGNAL
+    logic [N_PORTS:0]      err_route;
 
     // ====================================================
     // Sinais internos do switch
@@ -205,7 +209,12 @@ module sw_top #(
         .lookup_data(sram_lookup_data),
 
         .link_state(link_state),
-        .link_err(link_error),
+        .link_run(link_run_codec),
+        .route_err(err_route),
+        .link_err_credit(link_err_credit),
+        .link_err_esc(link_err_esc),
+        .link_err_parity(link_err_parity),
+        .link_err_disconnect(link_err_disconnect),
         .link_disable(link_disable),
         .link_start(link_start),
         .link_autostart(link_autostart),
@@ -382,6 +391,10 @@ module sw_top #(
             // Status
             .o_link_state(state),
             .o_link_run(link_run_codec[p]),
+            .o_err_disconnect(link_err_disconnect[p]),
+            .o_err_parity(link_err_parity[p]),
+            .o_err_esc(link_err_esc[p]),
+            .o_err_credit(link_err_credit[p]),
             .o_link_error(link_error[p])
         );
 

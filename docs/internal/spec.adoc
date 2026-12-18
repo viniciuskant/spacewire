@@ -217,8 +217,8 @@ parity error.
 
 [[RTR-PORT-010]]RTR-PORT-010:: `LINK_STATE` and `LINK_RUN` shall show the codec state at the time of the read.
 [[RTR-PORT-011]]RTR-PORT-011:: When a link leaves Run because of an error, the cause shall be recorded in a sticky bit of the port word ([SpW] 5.5.8.4 a.5): `ERR_DISCONNECT`, `ERR_PARITY`, `ERR_ESC` or `ERR_CREDIT`. *[RTL pending]*
-[[RTR-PORT-012]]RTR-PORT-012:: The codec shall report the cause of each link error to the router as separate signals. Today it only has one `o_link_error` pulse. *[RTL pending]*
-[[RTR-PORT-013]]RTR-PORT-013:: An overflow of the codec's internal RX FIFO shall be recorded as `ERR_CREDIT`: it means more N-Chars arrived than the receiver had room for. *[RTL pending]*
+[[RTR-PORT-012]]RTR-PORT-012:: The codec shall report the cause of each link error to the router as separate signals. `o_link_error` is the OR of them. *[RTL pending]*
+[[RTR-PORT-013]]RTR-PORT-013:: `ERR_CREDIT` shall record both ECSS credit errors: an N-Char received with no RX credit left, and an FCT that takes the TX credit above 56. It shall also record an overflow of the codec's clock-crossing N-Char FIFO. That overflow is not an ECSS error: it happens only when N-Chars arrive faster than `clk_sys` can take them (a receiver overrun), never because of a lack of credit. *[RTL pending]*
 [[RTR-PORT-014]]RTR-PORT-014:: Leaving Run because `LINK_DISABLE` was set is not an error and shall not set an error bit.
 [[RTR-PORT-015]]RTR-PORT-015:: Errors outside Run (during link start-up) shall not set error bits. The link only restarts.
 [[RTR-PORT-016]]RTR-PORT-016:: Sticky bits shall stay set until software writes `ERR_CLR` = 1 to the port word. An error that occurs in the same cycle as the clear shall stay set.
@@ -415,7 +415,7 @@ the map is the same for every `N_PORTS`.
 |21 |`ERR_DISCONNECT` |ro, sticky |0 |Link left Run on a disconnect
 |22 |`ERR_PARITY` |ro, sticky |0 |Link left Run on a parity error
 |23 |`ERR_ESC` |ro, sticky |0 |Link left Run on an ESC error
-|24 |`ERR_CREDIT` |ro, sticky |0 |Link left Run on a credit error or RX FIFO overflow
+|24 |`ERR_CREDIT` |ro, sticky |0 |Link left Run on a credit error (either direction) or an RX overrun (<<RTR-PORT-013>>)
 |30:25 |- |- |0 |Reserved
 |31 |`ERR_CLR` |wo |- |Write 1 to clear bits 20 to 24. Reads 0
 |===
@@ -553,7 +553,7 @@ Requirements the RTL does not meet yet, and the change each one needs.
 |Requirement |RTL change
 
 |<<RTR-GEN-002>> |Add the identity and key parameters to `sw_top`, `mem_router` and `RMAP`
-|<<RTR-PORT-011>> to <<RTR-PORT-013>> |Codec: output the error cause (disconnect, parity, ESC, credit or RX FIFO overflow). `mem_router`: four sticky cause bits
+|<<RTR-PORT-011>> to <<RTR-PORT-013>> |Codec: output the error cause (disconnect, parity, ESC, credit: RX credit, TX credit or RX overrun). `mem_router`: four sticky cause bits
 |<<RTR-RTE-003>>, <<RTR-REG-020>>, <<RTR-REG-021>> |`mem_router`: `VALID` bit and port 0 in table writes. `lookup_arb`: carry `VALID` and `DELETE_HDR`. `sw_in_ctrl`: treat `VALID` = 0 as no route
 |<<RTR-RTE-004>> |`sw_in_ctrl`: delete the header when the entry's `DELETE_HDR` = 1
 |<<RTR-RTE-011>>, <<RTR-REG-010>>, <<RTR-REG-011>> |`mem_router`: new port word layout, `ROUTE_ERR` from `err_route`, `LINK_RUN`
