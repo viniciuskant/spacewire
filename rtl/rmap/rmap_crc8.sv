@@ -5,15 +5,19 @@ module rmap_crc8 (
     output logic [7:0] crc_out,
     input valid
 );
+    logic [7:0] x;
+
     always_comb begin    // FIX: tentando ajeitar o problema com o !clk, tirei "if (valid && !clk) begin", parecia pegar bit adiantado
-            crc_out[0] = crc_in[0] ^ crc_in[6] ^ crc_in[7] ^ data_in[0] ^ data_in[6] ^ data_in[7];
-            crc_out[1] = crc_in[0] ^ crc_in[1] ^ crc_in[6] ^ data_in[0] ^ data_in[1] ^ data_in[6];
-            crc_out[2] = crc_in[0] ^ crc_in[1] ^ crc_in[2] ^ crc_in[6] ^ data_in[0] ^ data_in[1] ^ data_in[2] ^ data_in[6];
-            crc_out[3] = crc_in[1] ^ crc_in[2] ^ crc_in[3] ^ crc_in[7] ^ data_in[1] ^ data_in[2] ^ data_in[3] ^ data_in[7];
-            crc_out[4] = crc_in[2] ^ crc_in[3] ^ crc_in[4] ^ data_in[2] ^ data_in[3] ^ data_in[4];
-            crc_out[5] = crc_in[3] ^ crc_in[4] ^ crc_in[5] ^ data_in[3] ^ data_in[4] ^ data_in[5];
-            crc_out[6] = crc_in[4] ^ crc_in[5] ^ crc_in[6] ^ data_in[4] ^ data_in[5] ^ data_in[6];
-            crc_out[7] = crc_in[5] ^ crc_in[6] ^ crc_in[7] ^ data_in[5] ^ data_in[6] ^ data_in[7];
+            // [RMAP] CRC-8 (x^8 + x^2 + x + 1), bits taken LSB first: CRC(0x01) = 0x91
+            x = crc_in ^ data_in;
+            crc_out[0] = x[0] ^ x[1] ^ x[2];
+            crc_out[1] = x[1] ^ x[2] ^ x[3];
+            crc_out[2] = x[2] ^ x[3] ^ x[4];
+            crc_out[3] = x[3] ^ x[4] ^ x[5];
+            crc_out[4] = x[0] ^ x[4] ^ x[5] ^ x[6];
+            crc_out[5] = x[1] ^ x[5] ^ x[6] ^ x[7];
+            crc_out[6] = x[1] ^ x[6] ^ x[7];
+            crc_out[7] = x[0] ^ x[1] ^ x[7];
     end
 
 endmodule

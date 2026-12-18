@@ -301,10 +301,10 @@ module tb_sw_top;
         begin
             c = seed ^ data;
             for (integer j = 0;j < 8;j = j + 1) begin
-                if (c[7])
-                    c = (c << 1) ^ 8'h07;
+                if (c[0])
+                    c = (c >> 1) ^ 8'hE0;
                 else
-                    c = c << 1;
+                    c = c >> 1;
             end
             return c;
         end

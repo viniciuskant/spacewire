@@ -24,10 +24,10 @@ module tb_rmap_crc8;
         logic [7:0] c;
         c = seed ^ data;
         for (int i = 0; i < 8; i++) begin
-            if (c[7])
-                c = (c << 1) ^ 8'h07;
+            if (c[0])
+                c = (c >> 1) ^ 8'hE0;
             else
-                c = (c << 1);
+                c = (c >> 1);
             
         end
         return c;
@@ -66,6 +66,13 @@ module tb_rmap_crc8;
         valid = 1'b0;
         crc_in = 8'h00;
         data_in = 8'h00;
+
+        // valor conhecido do [RMAP]: CRC(0x01) = 0x91
+        run_test(8'h00, 8'h01);
+        if (crc_out !== 8'h91) begin
+            $error("FALHA! CRC(0x01) = %02h, esperado 91", crc_out);
+            errors++;
+        end
 
         $display("\nTestando sequencia especifica:");
         seed = 8'h00;

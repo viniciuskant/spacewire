@@ -72,7 +72,7 @@ module tb_coded_port_zero;
         logic [7:0] c;
         c = seed ^ data;
         for (int j = 0; j < 8; j++)
-            c = c[7] ? ((c << 1) ^ 8'h07) : (c << 1);
+            c = c[0] ? ((c >> 1) ^ 8'hE0) : (c >> 1);
         return c;
     endfunction
 

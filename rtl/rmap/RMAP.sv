@@ -156,7 +156,6 @@ module RMAP (
     logic [1:0] rx_reg_packet_type;
     logic [3:0] rx_reg_command;
     logic [3:0] rx_reg_src_path_addr_len, rx_cnt_src_path_addr, rx_src_path_valid_len;
-    logic rx_src_path_addr_zero_detected;
     logic rx_src_path_addr_nonzero_detected;
     logic [7:0] rx_reg_src_logical_addr, tx_reg_src_logical_addr;
     logic [15:0] rx_transaction_id;
@@ -191,6 +190,8 @@ module RMAP (
 
     logic [31:0] tx_reg_rmw_data;
     logic no_reply_packet, no_reply_packet_reg;
+    logic rx_pkt_abort;               // EOP/EEP no cabeçalho: descarta sem resposta
+    logic rx_end_early, rx_end_seen;  // EOP/EEP nos dados: o pacote já terminou
 
     always_comb begin
         next_state = state;
@@ -207,6 +208,8 @@ module RMAP (
         tx_valid = 1'b0;
         rx_error_detect = 1'b0;
         no_reply_packet = 1'b0;
+        rx_pkt_abort = 1'b0;
+        rx_end_early = 1'b0;
 
         case (state)
             RX_RST_STATE: begin
@@ -410,10 +413,9 @@ module RMAP (
                 end else if (rx_valid_reg && (rx_data_reg == EEP_PACKET)) begin
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h7;
-                end else if (rx_error_code_reg != 0) begin
-                    next_state = RX_EOP_STATE;
                 end else if (rx_valid_reg) begin
-                    next_state = RX_EXTENDED_ADDRESS;
+                    // espera o byte chegar mesmo com erro, senão a resposta sai com o ID antigo
+                    next_state = (rx_error_code_reg != 0) ? RX_EOP_STATE : RX_EXTENDED_ADDRESS;
                 end
             end
 
@@ -580,7 +582,11 @@ module RMAP (
             end
 
             RX_EOP_STATE: begin // TODO incompleto, não esquecer de verificar se de fato chega um EOP
-                if (rx_valid_reg) begin
+                if (rx_end_seen) begin // EOP/EEP já veio nos dados: responde com status 5/7
+                    busy = 1'b1;       // não lê o próximo pacote antes da resposta
+                    if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
+                    else next_state = TX_SRC_PATH_ADDRESS;
+                end else if (rx_valid_reg) begin
                     if (no_reply_packet_reg) begin // FIX: pega CRC errado
                         if (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET) next_state = RX_IDLE;
                     end else if (rx_error_code_reg == '0) begin
@@ -605,7 +611,7 @@ module RMAP (
                         end
                     end else begin
                         if (rx_valid_reg) begin
-                            if (rx_data_reg == EOP_PACKET) begin
+                            if (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET) begin
                                 if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
                                 else next_state = TX_SRC_PATH_ADDRESS;
                                 rx_error_code = 4'h0;
@@ -837,6 +843,27 @@ module RMAP (
             default: next_state = RX_IDLE;
         endcase
 
+        // EOP/EEP antes da hora fecha o pacote. No cabeçalho ele é descartado sem
+        // resposta; nos dados (ou no lugar do CRC dos dados) a resposta sai com o
+        // status 5 (EOP) ou 7 (EEP), já marcado acima.
+        if (rx_valid_reg && (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET)) begin
+            case (state)
+                RX_PROTOCOL_ID, RX_COMMAND_BYTE, RX_DESTINATION_KEY, RX_SRC_PATH_ADDRESS,
+                RX_SRC_LOGICAL_ADDRESS, RX_TRANSACTION_ID_MS, RX_TRANSACTION_ID_LS,
+                RX_EXTENDED_ADDRESS, RX_TARGET_ADDRESS, RX_DATA_LENGTH, RX_HEADER_CRC: begin
+                    next_state = RX_IDLE;
+                    rx_error_detect = 1'b0;
+                    rx_pkt_abort = 1'b1;
+                end
+                RX_DATA_STATE, RX_MASK_STATE, RX_DATA_CRC: begin
+                    next_state = RX_EOP_STATE;
+                    rx_end_early = 1'b1;
+                    busy = 1'b1; // o próximo byte esperaria em RX_EOP_STATE e se perderia
+                end
+                default: ;
+            endcase
+        end
+
         tx_crc_data_in = tx_data[7:0];
         if (tx_reg_bank_r_en) reg_bank_r_en = 1'b1;
     end
@@ -845,8 +872,8 @@ module RMAP (
         if (!rst_n) begin
             state <= RX_RST_STATE;
             rx_crc_reg <= 8'h00;
-            rx_src_path_addr_zero_detected <= '0;
             rx_src_path_addr_nonzero_detected <= '0;
+            rx_end_seen <= 1'b0;
             cnt_rst <= RST_SWEEP_START;
             rx_cnt_src_path_addr <= '0;
             rx_src_path_valid_len <= '0;
@@ -869,6 +896,8 @@ module RMAP (
             if (rx_error_detect && rx_error_code_reg == '0) rx_error_code_reg <= rx_error_code;
 
             if (rx_crc_valid) rx_crc_reg <= rx_crc_next;
+            if (rx_pkt_abort) rx_crc_reg <= 8'h00; // o próximo pacote começa o CRC do zero
+            if (rx_end_early) rx_end_seen <= 1'b1;
             if (tx_valid && state != TX_SRC_PATH_ADDRESS) tx_crc_reg <= tx_crc_next;//FIX: Tira reply address do CRC
 
             case (state)
@@ -881,7 +910,6 @@ module RMAP (
                     rx_error_code_reg <= rx_error_detect ? rx_error_code : '0;
                     rx_src_path_valid_len <= '0;
                     rx_cnt_src_path_addr <= '0;
-                    rx_src_path_addr_zero_detected <= '0;
                     rx_src_path_addr_nonzero_detected <= '0;
                     rx_cnt_target_addr <= '0;
                     rx_target_addr <= '0;
@@ -890,6 +918,7 @@ module RMAP (
                     rx_cnt_data <= '0;
                     rx_cnt_mask <= '0;
                     no_reply_packet_reg <= '0;
+                    rx_end_seen <= 1'b0;
                 end
 
                 RX_PROTOCOL_ID: begin
@@ -901,15 +930,10 @@ module RMAP (
 
                 RX_SRC_PATH_ADDRESS: begin
                     if (rx_valid_reg) begin
+                        // zeros à esquerda são ignorados; um zero depois de um byte não zero
+                        // já leva a RX_EOP_STATE sem resposta, então todo byte não zero é do caminho
                         if (|rx_data_reg) begin
                             rx_src_path_addr_nonzero_detected <= 1'b1;
-                        end
-
-                        if (!(|rx_data_reg)) begin //FIX: Mudei de  (!|rx_data_reg) por erro
-                            rx_src_path_addr_zero_detected <= 1'b1;
-                        end
-
-                        if ((|rx_data_reg) && !rx_src_path_addr_zero_detected) begin
                             bank_src_path_addr[rx_src_path_valid_len] <= rx_data_reg[7:0];
                             rx_src_path_valid_len <= rx_src_path_valid_len + 1'b1; 
                         end

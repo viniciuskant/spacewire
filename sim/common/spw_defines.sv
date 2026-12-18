@@ -1,6 +1,6 @@
 //=============================================================================
 // spw_defines.svh
-// Shared types/enums/constants for the SpaceWire UVM environment.
+// Shared types/enums/constants for the SpaceWire testbenches.
 // NOTE: Encoding/parity/timing details are drawn from ECSS-E-ST-50-12C.
 //       Double-check bit ordering and parity polarity against your exact
 //       spec revision and your DUT's register/timing spec before sign-off;

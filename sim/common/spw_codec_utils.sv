@@ -83,24 +83,6 @@ package codec_utils_pkg;
       return encoded;
     endfunction
 
-    //-------------------------------------------------------------------
-    // check_parity: recompute expected parity for a received character and
-    // compare against the parity bit actually observed on the wire.
-    // Returns 1 if parity is OK, 0 if a parity error is detected.
-    //-------------------------------------------------------------------
-    // function automatic bit check_parity(bit rx_parity_bit,
-    //                                      bit ctrl_flag,
-    //                                      bit [7:0] bits,
-    //                                      int nbits);
-    //   bit expected;
-    //   expected = ctrl_flag ^ last_parity_bit ^ 1'b1;
-    //   for (int i = 0; i < nbits; i++) expected ^= bits[i];
-    //   //expected = ^{ctrl_flag, bits[nbits-1:0]} ^ last_parity_bit ^ 1'b1;
-    //   last_parity_bit = rx_parity_bit; // running state always tracks the wire,
-    //                                     // even on a mismatch, so we resync
-    //   return (expected == rx_parity_bit);
-    // endfunction
-
   endclass: spw_encoder_util
 
   class spw_decoder_util;

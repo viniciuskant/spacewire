@@ -1,9 +1,11 @@
-import uvm_pkg::*;
-`include "uvm_macros.svh"
-
-/// Testbench top for rtl/codec/codec.sv: the DS agent plays the link partner
-/// on D/S, the host agent drives the buffer, timecode and link control ports.
+/// Testbench top for rtl/codec/codec.sv: a link partner on D/S, a host
+/// driver and monitor on the buffer, time-code and link control ports.
+/// Run with +TEST=<name>; other plusargs: +VERBOSITY=LOW|MEDIUM|HIGH.
 module codec_top;
+  import tb_log_pkg::*;
+  import codec_env_pkg::*;
+  import codec_tests_pkg::*;
+
   logic clk_system = 0;
   logic clk_ref_tx = 0;
   logic rst_n = 0;
@@ -26,7 +28,7 @@ module codec_top;
   spw_host_if hif (.clk_system(clk_system), .rst_n(sys_rstn));
   spw_serial_if sif ();
 
-  spw_codec dut (
+  codec dut (
     .i_sys_clk (clk_system),
     .i_tx_clk (clk_ref_tx),
     .i_sys_rstn (sys_rstn),
@@ -61,9 +63,33 @@ module codec_top;
   );
 
   initial begin
-    uvm_config_db #(virtual spw_serial_if)::set(null, "uvm_test_top", "ds_vif", sif);
-    uvm_config_db #(virtual spw_host_if)::set(null, "uvm_test_top", "host_vif", hif);
-    run_test();
+    string test_name;
+    codec_env env;
+    codec_base_test test;
+
+    tb_log::init();
+    if (!$value$plusargs("TEST=%s", test_name)) test_name = "codec_smoke_test";
+
+    env = new(sif, hif);
+    test = create_test(test_name, env);
+    if (test == null) tb_log::fatal("TOP", $sformatf("unknown test %s", test_name));
+    tb_log::info("TOP", $sformatf("running %s", test_name), LOG_LOW);
+
+    test.configure();
+    env.start();
+    fork
+      test.body();
+      begin
+        #(test.test_timeout);
+        tb_log::error("TOP", $sformatf("%s did not finish in %0t", test_name, test.test_timeout));
+      end
+    join_any
+    disable fork;
+
+    env.final_checks();
+    test.final_checks();
+    tb_log::summary();
+    $finish;
   end
 
 endmodule
