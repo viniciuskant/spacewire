@@ -125,6 +125,8 @@ module sw_top #(
     logic [N_PORTS:0]        lookup_ready;
     logic [N_PORTS:0][7:0]   lookup_addr;
     logic [PW-1:0]           lookup_port;   // compartilhado, vale no lookup_ready
+    logic                    lookup_valid;
+    logic                    lookup_delete_hdr;
 
     logic [7:0]              sram_lookup_addr;
     logic                    sram_lookup_ren;
@@ -178,6 +180,8 @@ module sw_top #(
         .addr(lookup_addr),
         .done(lookup_ready),
         .port(lookup_port),
+        .port_valid(lookup_valid),
+        .delete_hdr(lookup_delete_hdr),
 
         .lookup_addr(sram_lookup_addr),
         .lookup_ren(sram_lookup_ren),
@@ -233,6 +237,8 @@ module sw_top #(
             .lookup_request_o(lookup_request[i]),
             .lookup_ready_read_i(lookup_ready[i]),
             .lookup_port_i(lookup_port),
+            .lookup_valid_i(lookup_valid),
+            .lookup_delete_hdr_i(lookup_delete_hdr),
 
             .link_run_i(link_run),
             .out_full_i(all_out_full),

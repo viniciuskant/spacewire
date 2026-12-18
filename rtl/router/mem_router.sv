@@ -5,7 +5,6 @@
 //   0x001--N      port p control/status word, in flip-flops (layout below)
 //   N+1--0x01F    reads 0, writes ignored
 //   0x020--0x0FE  route table: word a = output port for logical address a (SRAM rows 0x20--0xFE)
-//                 only 1--N is stored; any other value is stored as 0 (= no route)
 //   0x0FF         reads 0, writes ignored
 //   0x100--0x109  router control registers (SRAM rows 0x00--0x09), except:
 //   0x107         TIME_CODE_ENABLE: [0] TC_EN, in a flip-flop (reset 1), drives the time-code unit
@@ -63,8 +62,12 @@ wire a_wen = rmap_wen && (in_table || in_cfg);
 wire [7:0] a_addr = is_router_ctl ? {4'b0, rmap_addr[3:0]} : rmap_addr[7:0];
 
 // route table: only 1--N is a valid output port, everything else is stored as 0
-wire table_port_ok = (rmap_wdata >= 32'd1) && (rmap_wdata <= 32'(N_PORTS));
-wire [31:0] table_wdata = table_port_ok ? rmap_wdata : 32'b0;
+wire [4:0] port = rmap_wdata[4:0];
+wire valid = rmap_wdata[31];
+// entry is malformed only if VALID with port larger than N_PORTS
+wire table_port_bad = valid && (port > 32'(N_PORTS));
+// masked write to keep reserved bits as 0
+wire [31:0] table_wdata = table_port_bad ? 32'b0 : (rmap_wdata & 32'h8000_011F);
 wire [31:0] a_din = in_table ? table_wdata : rmap_wdata;
 
 localparam LINK_DISABLE = 0;
