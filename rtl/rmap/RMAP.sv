@@ -193,6 +193,9 @@ module RMAP (
     logic rx_pkt_abort;               // EOP/EEP no cabeçalho: descarta sem resposta
     logic rx_end_early, rx_end_seen;  // EOP/EEP nos dados: o pacote já terminou
 
+    // word address of the command, once the last target address byte is in rx_data_reg
+    wire [31:0] rx_word_addr = {rx_target_addr[23:0], rx_data_reg[7:0]} >> 2;
+
     always_comb begin
         next_state = state;
         rx_crc_data_in = rx_data_reg[7:0];
@@ -430,7 +433,9 @@ module RMAP (
                     if (rx_data_reg[7:0] == 8'h00) begin
                         next_state = RX_TARGET_ADDRESS;
                     end else begin
-                        next_state = RX_EOP_STATE; //TODO arrumar depois
+                        next_state = RX_EOP_STATE;
+                        rx_error_detect = 1'b1;
+                        rx_error_code = 4'hA;
                     end
                 end
             end
@@ -443,17 +448,16 @@ module RMAP (
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h7;
                 end else if (rx_valid_reg && rx_cnt_target_addr == 2'b11) begin
-                    if ((({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) > REG_END_ADDR_32 || rx_data_reg[1:0] != 2'b00) begin // FIX: Padronizar endereços (reg = end/4)
+                    if (rx_word_addr > REG_END_ADDR_32 || rx_data_reg[1:0] != 2'b00) begin
                         next_state = RX_EOP_STATE;
                         rx_error_detect = 1'b1;
-                        rx_error_code = 4'hA; //RMAP Command not implemented or not authorised
+                        rx_error_code = 4'hA; // RTR-CFG-012/013: outside the map or unaligned
                     end else if ((rx_reg_command == CMD_WRITE || rx_reg_command == CMD_READ_MODIFY_WRITE) && 
-                            ((({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_NETWORK_DISCOVERY || 
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_ROUTER_IDENTITY || 
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_DEVICE_MANUFACTURER_ID)) begin // reg READ-ONLY
+                                 rx_word_addr inside {ADDR_NETWORK_DISCOVERY,ADDR_ROUTER_IDENTITY, ADDR_ERROR_ACTIVE,
+                                                      ADDR_DEVICE_MANUFACTURER_ID, ADDR_TIME_CODE}) begin // reg READ-ONLY
                         next_state = RX_EOP_STATE;
                         rx_error_detect = 1'b1;
-                        rx_error_code = 4'hA; // RMAP Command not implemented or not authorised
+                        rx_error_code = 4'hA; // RTR-CFG-016: read-only register
                     end else begin
                         next_state = RX_DATA_LENGTH; 
                     end
@@ -480,7 +484,10 @@ module RMAP (
                         end
 
                         CMD_READ_INC: begin
-                            if (24'h004 <= {rx_data_len[15:0], rx_data_reg[7:0]} && {rx_data_len[15:0], rx_data_reg[7:0]} <= 24'h428 && rx_data_reg[1:0] == 2'b00) begin
+                            if (24'h004 <= {rx_data_len[15:0], rx_data_reg[7:0]} &&
+                                {rx_data_len[15:0], rx_data_reg[7:0]} <= 24'h428 &&
+                                rx_data_reg[1:0] == 2'b00 &&
+                                13'(rx_target_addr[11:0]) + 13'({rx_data_len[3:0], rx_data_reg[7:0]}) <= 13'h428) begin
                                 next_state = RX_HEADER_CRC; 
                             end else begin
                                 next_state = RX_EOP_STATE; 

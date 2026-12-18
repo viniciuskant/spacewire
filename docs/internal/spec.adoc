@@ -327,11 +327,11 @@ The command field is bits [5:2] of the RMAP instruction: write, verify, reply, i
 
 [[RTR-CFG-010]]RTR-CFG-010:: The four commands above shall be supported. Other write commands (`1000` to `1111` except `1110`) shall be rejected with status 10 and have no effect.
 [[RTR-CFG-011]]RTR-CFG-011:: Unused command codes and packet types shall be rejected with status 2.
-[[RTR-CFG-012]]RTR-CFG-012:: Addresses are 32-bit byte addresses. They shall be a multiple of 4; the word address is the byte address / 4. The extended address shall be 0. A violation shall be rejected with status 10 and have no effect. *[RTL pending]* for the extended address.
-[[RTR-CFG-013]]RTR-CFG-013:: Every word of an access shall be in the map, word addresses `0x000` to `0x109`. A read incrementing whose last word is above `0x109` shall be rejected with status 10. *[RTL pending]*
+[[RTR-CFG-012]]RTR-CFG-012:: Addresses are 32-bit byte addresses. They shall be a multiple of 4; the word address is the byte address / 4. The extended address shall be 0. A violation shall be rejected with status 10 and have no effect.
+[[RTR-CFG-013]]RTR-CFG-013:: Every word of an access shall be in the map, word addresses `0x000` to `0x109`. A read incrementing whose last word is above `0x109` shall be rejected with status 10.
 [[RTR-CFG-014]]RTR-CFG-014:: A write shall only be applied after the complete data and a correct data CRC have been received (verify before write).
 [[RTR-CFG-015]]RTR-CFG-015:: Read-modify-write shall write `(data & mask) | (old & ~mask)` and reply with the old value.
-[[RTR-CFG-016]]RTR-CFG-016:: Writes and read-modify-writes to the read-only router registers (`0x100`, `0x101`, `0x103`, `0x104`, `0x105`) shall be rejected with status 10. *[RTL pending]* for `0x103`, `0x104`.
+[[RTR-CFG-016]]RTR-CFG-016:: Writes and read-modify-writes to the read-only router registers (`0x100`, `0x101`, `0x103`, `0x104`, `0x105`) shall be rejected with status 10.
 [[RTR-CFG-017]]RTR-CFG-017:: Writes to unimplemented words (holes) and to read-only bits of the port words shall succeed with no effect.
 [[RTR-CFG-018]]RTR-CFG-018:: The reply address length field (0 to 3, so 0 to 12 bytes of reply path) shall be accepted for every command. *[RTL pending]*: writes are rejected unless the field is 1.
 
@@ -554,9 +554,6 @@ Requirements the RTL does not meet yet, and the change each one needs.
 
 |<<RTR-GEN-002>> |Add the identity and key parameters to `sw_top`, `mem_router` and `RMAP`
 |<<RTR-TC-007>> |`sw_tc_unit`: ignore codes with flags other than `00`
-|<<RTR-CFG-012>> |`RMAP`: a non-zero extended address jumps to the end of packet without an error code, so the reply status is wrong. Reply with status 10
-|<<RTR-CFG-013>> |`RMAP`: check start + length, not only the start address
-|<<RTR-CFG-016>> |`RMAP`: add `0x103` and `0x104` to the read-only list
 |<<RTR-CFG-018>> |`RMAP`: writes with a reply address length field other than 1 are rejected with status 9. Accept 0 to 3
 |<<RTR-REG-030>> |`mem_router`: constants and live registers for `0x100`, `0x101`, `0x103` to `0x105`. `RMAP`: reset sweep values for the SRAM-held registers only (it still writes `0x107`, with the `TC_EN` reset value 1)
 |===

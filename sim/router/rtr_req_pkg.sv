@@ -19,7 +19,7 @@ package rtr_req_pkg;
       string ids[] = '{
         "RTR-GEN-002",
         "RTR-TC-007",
-        "RTR-CFG-012", "RTR-CFG-013", "RTR-CFG-016", "RTR-CFG-018",
+        "RTR-CFG-018",
         "RTR-REG-030"
       };
       foreach (ids[i]) pending[ids[i]] = 1;
