@@ -17,6 +17,13 @@ CM:=line+cond+fsm+tgl+branch+assert
 COV_BUILD=$(if $(filter 1,$(COV)),-cm $(CM),)
 COV_RUN=$(if $(filter 1,$(COV)),-cm $(CM) -cm_name $(TEST)_s$(SEED),)
 
+# SAIF=1 (on build and run) writes the DUT's switching activity, from every
+# link in Run to the end of the test, to work/router_n<N>_<test>.saif for
+# power estimation in synthesis
+SAIF?=0
+SAIF_BUILD=$(if $(filter 1,$(SAIF)),+define+SAIF,)
+SAIF_RUN=$(if $(filter 1,$(SAIF)),+SAIF_FILE=$(ROUTER_DIR)_$(TEST).saif,)
+
 # build once, then run any codec test: make codec TEST=codec_smoke_test
 codec: TEST?=codec_smoke_test
 codec:
@@ -30,12 +37,12 @@ ROUTER_DIR=router_n$(N_PORTS)
 router: router_build router_run
 
 router_build:
-	mkdir -p work/$(ROUTER_DIR) && cd work && vcs $(VCS_ARGS) $(COV_BUILD) +define+N_PORTS=$(N_PORTS) -top router_top \
+	mkdir -p work/$(ROUTER_DIR) && cd work && vcs $(VCS_ARGS) $(COV_BUILD) $(SAIF_BUILD) +define+N_PORTS=$(N_PORTS) -top router_top \
 		-F ../$(SIM_ROOT)/router.f $(IHP_V) -Mdir=$(ROUTER_DIR)/csrc -o $(ROUTER_DIR)/simv -l $(ROUTER_DIR)_compile.log
 
 router_run: TEST?=router_link_up_test
 router_run:
-	cd work && ./$(ROUTER_DIR)/simv $(SIM_ARGS) $(COV_RUN) -l $(ROUTER_DIR)_$(TEST)_run.log
+	cd work && ./$(ROUTER_DIR)/simv $(SIM_ARGS) $(COV_RUN) $(SAIF_RUN) -l $(ROUTER_DIR)_$(TEST)_run.log
 
 # every router test at every port count, then the requirement table:
 # make regress NS="2 4 31" SEED=1

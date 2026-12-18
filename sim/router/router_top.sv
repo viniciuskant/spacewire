@@ -83,6 +83,20 @@ module router_top;
       $display("%0t TRACE   port 0 out %03h", $realtime, dut.u_port0.spw_tx_data);
   end
 
+`ifdef SAIF
+  // +define+SAIF (make ... SAIF=1): switching activity of the DUT for power
+  // estimation in synthesis, from the moment every link is in Run to the end
+  // of the test; the file is +SAIF_FILE=<name>
+  string saif_file;
+  initial begin
+    if (!$value$plusargs("SAIF_FILE=%s", saif_file)) saif_file = "router.saif";
+    $set_toggle_region(router_top.dut);
+    wait (rst_n && &dut.link_run_codec);
+    tb_log::info("TOP", $sformatf("SAIF: toggle counting starts, file %s", saif_file), LOG_LOW);
+    $toggle_start();
+  end
+`endif
+
   router_probe_if probe (.clk_sys(clk_sys));
   assign probe.rstn = rst_n;
   assign probe.sys_rstn = dut.sys_rstn;
@@ -119,6 +133,10 @@ module router_top;
     env.final_checks();
     dut.u_sva.report_checks(); // router_sva, bound into sw_top
     rtr_reqs::report();
+`ifdef SAIF
+    $toggle_stop();
+    $toggle_report(saif_file, 1.0e-12, "router_top.dut"); // times in the file are in ps
+`endif
     tb_log::summary();
     $finish;
   end
