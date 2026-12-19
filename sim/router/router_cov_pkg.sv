@@ -73,7 +73,7 @@ package router_cov_pkg;
     endgroup
 
     covergroup cg_fault with function sample(int fault, fault_phase_e phase);
-      cp_fault: coverpoint fault { bins f[] = {[0:2]}; } // router_base_test::fault_e
+      cp_fault: coverpoint fault { bins f[] = {[0:3]}; } // router_base_test::fault_e
       cp_phase: coverpoint phase;
       x_fault_phase: cross cp_fault, cp_phase;
     endgroup

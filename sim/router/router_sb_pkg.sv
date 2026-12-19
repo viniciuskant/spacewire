@@ -311,18 +311,15 @@ package router_sb_pkg;
       else begin
         bit [31:0] entry = regs.table_[h];
         e.what = $sformatf("logical address %02h, entry %08h", h, entry);
-        // the entry format (VALID, DELETE_HDR, port 0) is pending as a whole
-        e.deps.push_back("RTR-REG-021");
         if (!entry[31]) begin
           e.id = "RTR-RTE-010";
           e.kind = HDR_LOGICAL_INVALID;
         end
         else begin
-          e.id = "RTR-RTE-002";
+          // RTR-RTE-004: DELETE_HDR = 1 takes the logical address off
+          e.id = entry[8] ? "RTR-RTE-004" : "RTR-RTE-002";
           e.out_port = entry[4:0];
-          if (entry[8]) e.deps.push_back("RTR-RTE-004");
-          else e.data = p.data;
-          if (e.out_port == 0) e.deps.push_back("RTR-RTE-003");
+          if (!entry[8]) e.data = p.data;
           e.kind = (e.out_port == 0) ? HDR_LOGICAL_CFG : entry[8] ? HDR_LOGICAL_DEL : HDR_LOGICAL_KEEP;
         end
       end

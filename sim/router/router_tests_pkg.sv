@@ -61,10 +61,15 @@ package router_tests_pkg;
     protected function bit check_word(int unsigned word, bit [31:0] got, string what = "");
       bit [31:0] exp, mask;
       string id;
+      bit ok;
+      string msg;
       sync_links();
       regs.predict(word, exp, mask, id);
-      return rtr_reqs::chk(id, (got & mask) == (exp & mask),
-                           $sformatf("word %03h%s: read %08h, expected %08h (mask %08h)", word, what, got, exp, mask));
+      ok = (got & mask) == (exp & mask);
+      msg = $sformatf("word %03h%s: read %08h, expected %08h (mask %08h)", word, what, got, exp, mask);
+      // a table entry never written: RTR-RST-004 and the entry's own reset value
+      if (regs.is_table(word) && !regs.table_written[word]) void'(rtr_reqs::chk("RTR-REG-021", ok, msg));
+      return rtr_reqs::chk(id, ok, msg);
     endfunction
 
     // Reads one word with RMAP and compares it with the register model
@@ -208,12 +213,14 @@ package router_tests_pkg;
 
     // ------------------------------------------------------------- faults
 
-    typedef enum { FAULT_PARITY, FAULT_ESC, FAULT_DISCONNECT } fault_e;
+    typedef enum { FAULT_PARITY, FAULT_ESC, FAULT_DISCONNECT, FAULT_CREDIT } fault_e;
 
     // Makes the DUT drop the link of port p from the partner's side:
     //   FAULT_PARITY      a NULL with a parity error, at the next character slot
     //   FAULT_ESC         ESC ESC and a NULL, at the next character slot
     //   FAULT_DISCONNECT  no transitions on D and S
+    //   FAULT_CREDIT      8 FCTs out of turn and a NULL: 64 more credits take
+    //                     the DUT's TX credit above 56, whatever it was
     // After the fault the partner stays silent until it sees the link go
     // down too: whatever it sent in between would never reach the DUT, yet
     // the packet monitor would count it (an EOP there would make a cut
@@ -242,6 +249,18 @@ package router_tests_pkg;
           tail.then_mute = 1;
           env.port[p].tx.queue_first(tail);
           env.port[p].tx.queue_first(c); // goes out first
+          wait (tail.sent);
+        end
+        FAULT_CREDIT: begin
+          // the partner's own credit count does not see these FCTs; the
+          // NULL gives the DUT the bit edges to decode the last one
+          spw_char tail = new(SPW_CHAR_NULL);
+          tail.then_mute = 1;
+          env.port[p].tx.queue_first(tail);
+          for (int i = 0; i < 8; i++) begin
+            spw_char fct = new(SPW_CHAR_FCT);
+            env.port[p].tx.queue_first(fct);
+          end
           wait (tail.sent);
         end
         default: env.port[p].tx.mute = 1;
@@ -1077,7 +1096,11 @@ package router_tests_pkg;
 
   /// Error causes in the port word (spec.adoc, "Link status"):
   ///   RTR-PORT-011  a link that leaves Run on an error records the cause:
-  ///                 ERR_DISCONNECT (21), ERR_PARITY (22), ERR_ESC (23)
+  ///                 ERR_DISCONNECT (21), ERR_PARITY (22), ERR_ESC (23),
+  ///                 ERR_CREDIT (24)
+  ///   RTR-PORT-012  the codec reports the causes separately (the same check:
+  ///                 the router can only tell them apart that way)
+  ///   RTR-PORT-013  a credit error (FCTs beyond 56) sets ERR_CREDIT
   ///   RTR-REG-031   ERROR_ACTIVE (0x103) shows the port
   ///   RTR-PORT-016  ERR_CLR clears them
   ///   RTR-PORT-014  leaving Run through LINK_DISABLE is not an error
@@ -1089,7 +1112,7 @@ package router_tests_pkg;
     endfunction
 
     virtual task body();
-      fault_e faults[] = '{FAULT_DISCONNECT, FAULT_PARITY, FAULT_ESC};
+      fault_e faults[] = '{FAULT_DISCONNECT, FAULT_PARITY, FAULT_ESC, FAULT_CREDIT};
       bring_up();
       foreach (faults[i]) begin
         int p = i % (n_ports - 1) + 2;
@@ -1107,25 +1130,31 @@ package router_tests_pkg;
       bit [31:0] d;
       bit [4:0] errs; // bits 24:20 of the port word
       bit [3:0] exp;
+      bit ok;
+      string msg;
       int st;
       case (f)
         FAULT_DISCONNECT: exp = 4'b0001;
         FAULT_PARITY: exp = 4'b0010;
         FAULT_ESC: exp = 4'b0100;
+        FAULT_CREDIT: exp = 4'b1000;
       endcase
 
       read_word(p, d, st);
       if (st != RMAP_ST_OK) return;
       errs = d[24:20];
-      void'(rtr_reqs::chk("RTR-PORT-011", d[24:21] == exp,
-        $sformatf("port %0d after %s: error bits 24:21 = %04b, expected %04b", p, f.name(), d[24:21], exp)));
+      ok = d[24:21] == exp;
+      msg = $sformatf("port %0d after %s: error bits 24:21 = %04b, expected %04b", p, f.name(), d[24:21], exp);
+      void'(rtr_reqs::chk("RTR-PORT-011", ok, msg));
+      void'(rtr_reqs::chk("RTR-PORT-012", ok, msg));
+      if (f == FAULT_CREDIT) void'(rtr_reqs::chk("RTR-PORT-013", ok, msg));
 
       read_word('h103, d, st);
       if (st == RMAP_ST_OK)
-        void'(rtr_reqs::chk_dep("RTR-REG-031", '{"RTR-REG-030"}, d[p] == 1,
+        void'(rtr_reqs::chk("RTR-REG-031", d[p] == 1,
           $sformatf("ERROR_ACTIVE %08h after an error on port %0d", d, p)));
 
-      if (errs == 0) return; // nothing to clear (RTR-PORT-011 pending)
+      if (errs == 0) return; // nothing to clear (RTR-PORT-011 has failed)
       write_word(p, regs.port_rw[p] | 32'h8000_0000, " (ERR_CLR)");
       read_word(p, d, st);
       if (st == RMAP_ST_OK)
@@ -1429,7 +1458,7 @@ package router_tests_pkg;
         p = $urandom_range(n_ports, 2);
         faulting[p] = 1;
         wait (!tc_busy);
-        inject_fault(p, fault_e'($urandom_range(2)));
+        inject_fault(p, fault_e'($urandom_range(3)));
         while (env.port[p].partner.link_is_up()) @(posedge probe.clk_sys);
         env.port[p].tx.flush();
         // usually about 21 us; a restart can be knocked back, e.g. by a
