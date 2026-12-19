@@ -13,7 +13,9 @@ module sw_in_ctrl #(
     // tabela (lookup_arb): pedido fica em 1 até o pulso de ready; endereço = frente da rx_fifo
     output logic                           lookup_request_o,     // consulta pendente = 1
     input  logic                           lookup_ready_read_i,  // resultado válido = 1 (1 ciclo)
-    input  logic [$clog2(N_PORTS+1)-1:0]   lookup_port_i,        // porta da rota (1--N)/ 0 = sem rota
+    input  logic [$clog2(N_PORTS+1)-1:0]   lookup_port_i,        // porta da rota
+    input  logic                           lookup_valid_i,       // se a entrada é válida
+    input  logic                           lookup_delete_hdr_i,  // se o header lógico precisa ser deletado
 
     input  logic [N_PORTS:0]               link_run_i,  // link em Run = 1
     input  logic [N_PORTS:0]               out_full_i,  // tx_fifo cheia = 1
@@ -75,13 +77,13 @@ module sw_in_ctrl #(
     always_comb begin
         for (int i = 0; i <= N_PORTS; i++) begin
             cand_sel[i] = is_path && (addr == 8'(i));
-            lk_sel[i]   = (i != 0) && (lookup_port_i == PW'(unsigned'(i)));  // 0 = sem rota
+            lk_sel[i]   = (lookup_port_i == PW'(unsigned'(i)));
             dest_sel[i] = (dest_q == PW'(unsigned'(i)));
         end
     end
 
     assign hdr_ok    = |(cand_sel & link_run_i);
-    assign route_ok  = |(lk_sel & link_run_i);
+    assign route_ok  = lookup_valid_i & |(lk_sel & link_run_i);
     assign lookup_request_o = (state == ST_WAIT_ROUTE_TABLE);  // cai junto com a saída do estado
     assign dest_full  = |(dest_sel & out_full_i);
     assign dest_up    = |(dest_sel & link_run_i);
@@ -145,7 +147,7 @@ module sw_in_ctrl #(
                     if (lookup_ready_read_i) begin
                         if (route_ok) begin              // rota existe e destino em Run
                             dest_q    <= lookup_port_i;
-                            del_hdr_q <= 1'b0;           // lógico = 0
+                            del_hdr_q <= lookup_delete_hdr_i; // lógico = DELETE_HDR da entrada
                             state     <= ST_REQ;
                         end else begin                   // sem rota ou destino caído: ST_SPILL apaga o cabeçalho
                             err_q <= 1'b1;

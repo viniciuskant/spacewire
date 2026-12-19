@@ -39,12 +39,17 @@ module codec #(
     // ---------------- status ----------------
     output e_link_state o_link_state,       // state machine state
     output logic        o_link_run,
-    output logic        o_link_error // pulsed when the link detected an error
+    // one-cycle pulse per cause when the link leaves Run on an error
+    output logic        o_err_disconnect,
+    output logic        o_err_parity,
+    output logic        o_err_esc,
+    output logic        o_err_credit,       // credit error (RX or TX) or RX overrun
+    output logic        o_link_error        // pulsed when the link detected an error: OR of the causes
 );
     localparam int RX_DEPTH = 1 << RX_AW;
 
     // ---- state machine signals ----
-    wire fsm_tx_enable, fsm_rx_enable, fsm_fct_allowed, fsm_link_run, fsm_link_error, fsm_left_run;
+    wire fsm_tx_enable, fsm_rx_enable, fsm_fct_allowed, fsm_link_run, fsm_left_run;
 
     e_link_state fsm_state;
     wire link_connecting = fsm_state == LINK_ST_CONNECTING;
@@ -95,7 +100,10 @@ module codec #(
         .o_rx_enable(fsm_rx_enable),
         .o_fct_allowed(fsm_fct_allowed),
         .o_link_run(fsm_link_run),
-        .o_link_error(fsm_link_error),
+        .o_err_disconnect(o_err_disconnect),
+        .o_err_parity(o_err_parity),
+        .o_err_esc(o_err_esc),
+        .o_err_credit(o_err_credit),
         .o_left_run(fsm_left_run),
         .o_state(fsm_state)
     );
@@ -204,9 +212,9 @@ module codec #(
         .o_S(o_S)
     );
 
-    assign o_link_state = fsm_state;
     assign o_link_run = fsm_link_run;
-    assign o_link_error = fsm_link_error;
+    assign o_link_state = fsm_state;
+    assign o_link_error = o_err_disconnect | o_err_parity | o_err_esc | o_err_credit;
 
 endmodule
 

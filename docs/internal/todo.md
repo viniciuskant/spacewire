@@ -56,7 +56,7 @@
 
 ## RTL (from `spec.adoc` implementation status)
 
-- [ ] `ROUTE_ERR` in the port words (`err_route` from `sw_in_ctrl` is not connected yet).
+- [x] `ROUTE_ERR` in the port words (`err_route` from `sw_in_ctrl` is not connected yet).
 - [ ] `TIME_CODE` (0x104) from `sw_tc_unit` `tc_reg_o`, and the other live/constant
   router registers (0x100, 0x101, 0x103, 0x105).
 - [ ] The remaining *[RTL pending]* items listed in `spec.adoc`, section "Implementation status".

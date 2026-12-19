@@ -140,7 +140,7 @@ A requirement that the current RTL does not meet yet is marked
 |===
 
 [[RTR-GEN-001]]RTR-GEN-001:: The router shall work for any `N_PORTS` from 2 to 31 without RTL changes.
-[[RTR-GEN-002]]RTR-GEN-002:: `DESIGN_ID`, `VERSION_MAJOR`, `VERSION_MINOR`, `MANUFACTURER_ID` and `RST_DEST_KEY` shall be top-level parameters. *[RTL pending]*
+[[RTR-GEN-002]]RTR-GEN-002:: `DESIGN_ID`, `VERSION_MAJOR`, `VERSION_MINOR`, `MANUFACTURER_ID` and `RST_DEST_KEY` shall be top-level parameters.
 
 == Interfaces
 
@@ -216,9 +216,9 @@ parity error.
 === Link status
 
 [[RTR-PORT-010]]RTR-PORT-010:: `LINK_STATE` and `LINK_RUN` shall show the codec state at the time of the read.
-[[RTR-PORT-011]]RTR-PORT-011:: When a link leaves Run because of an error, the cause shall be recorded in a sticky bit of the port word ([SpW] 5.5.8.4 a.5): `ERR_DISCONNECT`, `ERR_PARITY`, `ERR_ESC` or `ERR_CREDIT`. *[RTL pending]*
-[[RTR-PORT-012]]RTR-PORT-012:: The codec shall report the cause of each link error to the router as separate signals. Today it only has one `o_link_error` pulse. *[RTL pending]*
-[[RTR-PORT-013]]RTR-PORT-013:: An overflow of the codec's internal RX FIFO shall be recorded as `ERR_CREDIT`: it means more N-Chars arrived than the receiver had room for. *[RTL pending]*
+[[RTR-PORT-011]]RTR-PORT-011:: When a link leaves Run because of an error, the cause shall be recorded in a sticky bit of the port word ([SpW] 5.5.8.4 a.5): `ERR_DISCONNECT`, `ERR_PARITY`, `ERR_ESC` or `ERR_CREDIT`.
+[[RTR-PORT-012]]RTR-PORT-012:: The codec shall report the cause of each link error to the router as separate signals. `o_link_error` is the OR of them.
+[[RTR-PORT-013]]RTR-PORT-013:: `ERR_CREDIT` shall record both ECSS credit errors: an N-Char received with no RX credit left, and an FCT that takes the TX credit above 56. It shall also record an overflow of the codec's clock-crossing N-Char FIFO. That overflow is not an ECSS error: it happens only when N-Chars arrive faster than `clk_sys` can take them (a receiver overrun), never because of a lack of credit.
 [[RTR-PORT-014]]RTR-PORT-014:: Leaving Run because `LINK_DISABLE` was set is not an error and shall not set an error bit.
 [[RTR-PORT-015]]RTR-PORT-015:: Errors outside Run (during link start-up) shall not set error bits. The link only restarts.
 [[RTR-PORT-016]]RTR-PORT-016:: Sticky bits shall stay set until software writes `ERR_CLR` = 1 to the port word. An error that occurs in the same cycle as the clear shall stay set.
@@ -248,8 +248,8 @@ The first data character of a packet (the header) selects the output port.
 
 [[RTR-RTE-001]]RTR-RTE-001:: A packet with header 0 to N shall be sent to port (header), with the header deleted ([SpW] 5.6.8.3).
 [[RTR-RTE-002]]RTR-RTE-002:: A packet with header 32 to 254 shall be sent to the port in its routing table entry when the entry is valid ([SpW] 5.6.8.4).
-[[RTR-RTE-003]]RTR-RTE-003:: A routing table entry shall be able to select any port from 0 to N, including the configuration port. *[RTL pending]*
-[[RTR-RTE-004]]RTR-RTE-004:: Each routing table entry shall have a `DELETE_HDR` bit. When it is 1, the logical address shall be deleted before the packet is forwarded; when 0, it shall be kept ([SpW] 5.6.8.6). *[RTL pending]*
+[[RTR-RTE-003]]RTR-RTE-003:: A routing table entry shall be able to select any port from 0 to N, including the configuration port.
+[[RTR-RTE-004]]RTR-RTE-004:: Each routing table entry shall have a `DELETE_HDR` bit. When it is 1, the logical address shall be deleted before the packet is forwarded; when 0, it shall be kept ([SpW] 5.6.8.6).
 [[RTR-RTE-005]]RTR-RTE-005:: Only one character, the header, shall be deleted. The character exposed by the deletion shall not be looked at by this router ([SpW] 5.6.8.6 b).
 [[RTR-RTE-006]]RTR-RTE-006:: A packet may be routed back out of the port it arrived on.
 
@@ -260,7 +260,7 @@ The first data character of a packet (the header) selects the output port.
 * its header is 255;
 * its header is a logical address whose routing table entry is invalid;
 * its destination port is not in Run when the header is processed.
-[[RTR-RTE-011]]RTR-RTE-011:: Each discard shall set `ROUTE_ERR` in the port word of the input port, including port 0 ([SpW] 5.6.8.5 b, d). *[RTL pending]*
+[[RTR-RTE-011]]RTR-RTE-011:: Each discard shall set `ROUTE_ERR` in the port word of the input port, including port 0 ([SpW] 5.6.8.5 b, d).
 [[RTR-RTE-012]]RTR-RTE-012:: A destination that is not in Run shall cause an immediate discard. The router shall not wait for the link to come up.
 [[RTR-RTE-013]]RTR-RTE-013:: If the destination link leaves Run while a packet is being forwarded, the input shall write an EEP to the destination, discard the rest of the packet, and set `ROUTE_ERR`.
 [[RTR-RTE-014]]RTR-RTE-014:: If the source link leaves Run while a packet is being forwarded, the packet shall reach its destination ended by an EEP.
@@ -299,7 +299,7 @@ read port (<<mem-impl>>), so the N+1 inputs take turns.
 [[RTR-TC-004]]RTR-TC-004:: A valid time-code shall be sent through every port in Run except the one it arrived on, when `TC_EN` = 1 (<<router-regs>>).
 [[RTR-TC-005]]RTR-TC-005:: Invalid time-codes shall not be forwarded. This stops time-codes from circulating around network loops.
 [[RTR-TC-006]]RTR-TC-006:: If several ports receive a time-code in the same cycle, the lowest-numbered port's time-code shall be processed and the others ignored.
-[[RTR-TC-007]]RTR-TC-007:: Broadcast codes with control flags other than `00` (interrupt and interrupt acknowledgement codes) shall be ignored: not forwarded, and the time-code register left unchanged ([SpW] 5.6.5.1 b). *[RTL pending]*
+[[RTR-TC-007]]RTR-TC-007:: Broadcast codes with control flags other than `00` (interrupt and interrupt acknowledgement codes) shall be ignored: not forwarded, and the time-code register left unchanged ([SpW] 5.6.5.1 b).
 [[RTR-TC-008]]RTR-TC-008:: Port 0 shall neither send nor receive time-codes.
 
 == Configuration port and RMAP
@@ -327,13 +327,13 @@ The command field is bits [5:2] of the RMAP instruction: write, verify, reply, i
 
 [[RTR-CFG-010]]RTR-CFG-010:: The four commands above shall be supported. Other write commands (`1000` to `1111` except `1110`) shall be rejected with status 10 and have no effect.
 [[RTR-CFG-011]]RTR-CFG-011:: Unused command codes and packet types shall be rejected with status 2.
-[[RTR-CFG-012]]RTR-CFG-012:: Addresses are 32-bit byte addresses. They shall be a multiple of 4; the word address is the byte address / 4. The extended address shall be 0. A violation shall be rejected with status 10 and have no effect. *[RTL pending]* for the extended address.
-[[RTR-CFG-013]]RTR-CFG-013:: Every word of an access shall be in the map, word addresses `0x000` to `0x109`. A read incrementing whose last word is above `0x109` shall be rejected with status 10. *[RTL pending]*
+[[RTR-CFG-012]]RTR-CFG-012:: Addresses are 32-bit byte addresses. They shall be a multiple of 4; the word address is the byte address / 4. The extended address shall be 0. A violation shall be rejected with status 10 and have no effect.
+[[RTR-CFG-013]]RTR-CFG-013:: Every word of an access shall be in the map, word addresses `0x000` to `0x109`. A read incrementing whose last word is above `0x109` shall be rejected with status 10.
 [[RTR-CFG-014]]RTR-CFG-014:: A write shall only be applied after the complete data and a correct data CRC have been received (verify before write).
 [[RTR-CFG-015]]RTR-CFG-015:: Read-modify-write shall write `(data & mask) | (old & ~mask)` and reply with the old value.
-[[RTR-CFG-016]]RTR-CFG-016:: Writes and read-modify-writes to the read-only router registers (`0x100`, `0x101`, `0x103`, `0x104`, `0x105`) shall be rejected with status 10. *[RTL pending]* for `0x103`, `0x104`.
+[[RTR-CFG-016]]RTR-CFG-016:: Writes and read-modify-writes to the read-only router registers (`0x100`, `0x101`, `0x103`, `0x104`, `0x105`) shall be rejected with status 10.
 [[RTR-CFG-017]]RTR-CFG-017:: Writes to unimplemented words (holes) and to read-only bits of the port words shall succeed with no effect.
-[[RTR-CFG-018]]RTR-CFG-018:: The reply address length field (0 to 3, so 0 to 12 bytes of reply path) shall be accepted for every command. *[RTL pending]*: writes are rejected unless the field is 1.
+[[RTR-CFG-018]]RTR-CFG-018:: The reply address length field (0 to 3, so 0 to 12 bytes of reply path) shall be accepted for every command.
 
 === Destination key
 
@@ -415,15 +415,15 @@ the map is the same for every `N_PORTS`.
 |21 |`ERR_DISCONNECT` |ro, sticky |0 |Link left Run on a disconnect
 |22 |`ERR_PARITY` |ro, sticky |0 |Link left Run on a parity error
 |23 |`ERR_ESC` |ro, sticky |0 |Link left Run on an ESC error
-|24 |`ERR_CREDIT` |ro, sticky |0 |Link left Run on a credit error or RX FIFO overflow
+|24 |`ERR_CREDIT` |ro, sticky |0 |Link left Run on a credit error (either direction) or an RX overrun (<<RTR-PORT-013>>)
 |30:25 |- |- |0 |Reserved
 |31 |`ERR_CLR` |wo |- |Write 1 to clear bits 20 to 24. Reads 0
 |===
 
 Port word after reset with the link down: `0x0000_0136`. With the link in Run: `0x000D_0136`.
 
-[[RTR-REG-010]]RTR-REG-010:: The port words shall have the layout above. *[RTL pending]*: `mem_router` has `LINK_ERR` at bit 19 and `ERR_CLR` at bit 20, and no `LINK_RUN`, `ROUTE_ERR` or cause bits.
-[[RTR-REG-011]]RTR-REG-011:: The port 0 word shall implement only `ROUTE_ERR` and `ERR_CLR`. *[RTL pending]*
+[[RTR-REG-010]]RTR-REG-010:: The port words shall have the layout above.
+[[RTR-REG-011]]RTR-REG-011:: The port 0 word shall implement only `ROUTE_ERR` and `ERR_CLR`.
 [[RTR-REG-012]]RTR-REG-012:: `ERR_CLR` shall read 0, so writing back a word just read never clears an error. A sticky error is only cleared by a write with bit 31 = 1.
 
 `ERR_CLR` is a separate bit instead of write-1-to-clear on the error bits because
@@ -445,8 +445,8 @@ error set would clear the error before anyone saw it.
 
 Example: `0x8000_0103` routes to port 3 and deletes the header.
 
-[[RTR-REG-020]]RTR-REG-020:: A write with `VALID` = 1 and `PORT` > N shall store an invalid entry (all fields 0). *[RTL pending]*
-[[RTR-REG-021]]RTR-REG-021:: Every entry shall be invalid after reset. *[RTL pending]*: the table has no `VALID` bit today; 0 means "no route", so port 0 cannot be selected.
+[[RTR-REG-020]]RTR-REG-020:: A write with `VALID` = 1 and `PORT` > N shall store an invalid entry (all fields 0).
+[[RTR-REG-021]]RTR-REG-021:: Every entry shall be invalid after reset.
 
 `VALID` is needed because port 0 is a legal destination, so a zero port number
 can no longer mean "no route".
@@ -469,7 +469,7 @@ can no longer mean "no route".
 |`0x109` |`DESTINATION_KEY` |rw |[7:0] RMAP destination key |`RST_DEST_KEY`
 |===
 
-[[RTR-REG-030]]RTR-REG-030:: The router registers shall behave as in the table above. *[RTL pending]*: today all ten are plain storage, only `DESTINATION_KEY` has an effect, and their reset values are written by the RMAP reset sweep.
+[[RTR-REG-030]]RTR-REG-030:: The router registers shall behave as in the table above.
 [[RTR-REG-031]]RTR-REG-031:: `ERROR_ACTIVE` shall let software find the ports with errors in one read. It is cleared through each port's `ERR_CLR`.
 
 == Memory implementation [[mem-impl]]
@@ -548,19 +548,4 @@ Not implemented. [SpW] makes each of these optional ("may" or "should").
 
 Requirements the RTL does not meet yet, and the change each one needs.
 
-[cols="2,5"]
-|===
-|Requirement |RTL change
-
-|<<RTR-GEN-002>> |Add the identity and key parameters to `sw_top`, `mem_router` and `RMAP`
-|<<RTR-PORT-011>> to <<RTR-PORT-013>> |Codec: output the error cause (disconnect, parity, ESC, credit or RX FIFO overflow). `mem_router`: four sticky cause bits
-|<<RTR-RTE-003>>, <<RTR-REG-020>>, <<RTR-REG-021>> |`mem_router`: `VALID` bit and port 0 in table writes. `lookup_arb`: carry `VALID` and `DELETE_HDR`. `sw_in_ctrl`: treat `VALID` = 0 as no route
-|<<RTR-RTE-004>> |`sw_in_ctrl`: delete the header when the entry's `DELETE_HDR` = 1
-|<<RTR-RTE-011>>, <<RTR-REG-010>>, <<RTR-REG-011>> |`mem_router`: new port word layout, `ROUTE_ERR` from `err_route`, `LINK_RUN`
-|<<RTR-TC-007>> |`sw_tc_unit`: ignore codes with flags other than `00`
-|<<RTR-CFG-012>> |`RMAP`: a non-zero extended address jumps to the end of packet without an error code, so the reply status is wrong. Reply with status 10
-|<<RTR-CFG-013>> |`RMAP`: check start + length, not only the start address
-|<<RTR-CFG-016>> |`RMAP`: add `0x103` and `0x104` to the read-only list
-|<<RTR-CFG-018>> |`RMAP`: writes with a reply address length field other than 1 are rejected with status 9. Accept 0 to 3
-|<<RTR-REG-030>> |`mem_router`: constants and live registers for `0x100`, `0x101`, `0x103` to `0x105`. `RMAP`: reset sweep values for the SRAM-held registers only (it still writes `0x107`, with the `TC_EN` reset value 1)
-|===
+None at the moment: the RTL meets every requirement.

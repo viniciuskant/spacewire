@@ -1,7 +1,13 @@
 module sw_top #(
     parameter int N_PORTS = 4,
     parameter int RX_AW   = 6,
-    parameter int TX_AW   = 6
+    parameter int TX_AW   = 6,
+    // identidade (ROUTER_IDENTITY 0x101, DEVICE_MANUFACTURER_ID 0x105) e chave RMAP
+    parameter logic [15:0] DESIGN_ID       = 16'h5357,
+    parameter logic [7:0]  VERSION_MAJOR   = 8'd1,
+    parameter logic [7:0]  VERSION_MINOR   = 8'd0,
+    parameter logic [15:0] MANUFACTURER_ID = 16'h0000,
+    parameter logic [7:0]  RST_DEST_KEY    = 8'hAA   // DESTINATION_KEY (0x109) após o reset
 )(
     // Clocks e resets
     input  logic clk_sys,
@@ -79,10 +85,14 @@ module sw_top #(
 
     // Estado dos links: só pelos registradores das portas (RMAP)
     logic [N_PORTS:1][2:0] link_state;
-    logic [N_PORTS:1]      link_error;
+    logic [N_PORTS:1]      link_err_disconnect;
+    logic [N_PORTS:1]      link_err_parity;
+    logic [N_PORTS:1]      link_err_esc;
+    logic [N_PORTS:1]      link_err_credit;
     // verilator lint_off UNUSEDSIGNAL
-    logic [N_PORTS:0]      err_route;       // TODO ROUTE_ERR (RTR-PORT) ainda não ligado
+    logic [N_PORTS:1]      link_error;      // OR das causas: só para monitoração (testbenches)
     // verilator lint_on UNUSEDSIGNAL
+    logic [N_PORTS:0]      err_route;
 
     // ====================================================
     // Sinais internos do switch
@@ -125,6 +135,8 @@ module sw_top #(
     logic [N_PORTS:0]        lookup_ready;
     logic [N_PORTS:0][7:0]   lookup_addr;
     logic [PW-1:0]           lookup_port;   // compartilhado, vale no lookup_ready
+    logic                    lookup_valid;
+    logic                    lookup_delete_hdr;
 
     logic [7:0]              sram_lookup_addr;
     logic                    sram_lookup_ren;
@@ -178,6 +190,8 @@ module sw_top #(
         .addr(lookup_addr),
         .done(lookup_ready),
         .port(lookup_port),
+        .port_valid(lookup_valid),
+        .delete_hdr(lookup_delete_hdr),
 
         .lookup_addr(sram_lookup_addr),
         .lookup_ren(sram_lookup_ren),
@@ -185,7 +199,9 @@ module sw_top #(
     );
 
     mem_router #(
-        .N_PORTS(N_PORTS)
+        .N_PORTS(N_PORTS),
+        .ROUTER_IDENTITY({DESIGN_ID, VERSION_MAJOR, VERSION_MINOR}),
+        .DEVICE_MANUFACTURER_ID(MANUFACTURER_ID)
     ) u_mem (
         .clk(clk_sys),
         .rstn(sys_rstn),
@@ -201,12 +217,18 @@ module sw_top #(
         .lookup_data(sram_lookup_data),
 
         .link_state(link_state),
-        .link_err(link_error),
+        .link_run(link_run_codec),
+        .route_err(err_route),
+        .link_err_credit(link_err_credit),
+        .link_err_esc(link_err_esc),
+        .link_err_parity(link_err_parity),
+        .link_err_disconnect(link_err_disconnect),
         .link_disable(link_disable),
         .link_start(link_start),
         .link_autostart(link_autostart),
         .link_run_div(link_run_div),
 
+        .tc_reg(tc_reg),
         .tc_en(tc_en)
     );
 
@@ -233,6 +255,8 @@ module sw_top #(
             .lookup_request_o(lookup_request[i]),
             .lookup_ready_read_i(lookup_ready[i]),
             .lookup_port_i(lookup_port),
+            .lookup_valid_i(lookup_valid),
+            .lookup_delete_hdr_i(lookup_delete_hdr),
 
             .link_run_i(link_run),
             .out_full_i(all_out_full),
@@ -308,7 +332,9 @@ module sw_top #(
     // Porta 0 - RMAP
     // ====================================================
 
-    coded_port_zero u_port0 (
+    coded_port_zero #(
+        .RST_DEST_KEY(RST_DEST_KEY)
+    ) u_port0 (
         .clk(clk_sys),
         .rst_n(sys_rstn),
 
@@ -376,6 +402,10 @@ module sw_top #(
             // Status
             .o_link_state(state),
             .o_link_run(link_run_codec[p]),
+            .o_err_disconnect(link_err_disconnect[p]),
+            .o_err_parity(link_err_parity[p]),
+            .o_err_esc(link_err_esc[p]),
+            .o_err_credit(link_err_credit[p]),
             .o_link_error(link_error[p])
         );
 

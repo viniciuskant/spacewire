@@ -2,7 +2,9 @@
 // ver de criar um "counter externo que sinaliza um erro de Cargo too large 
 // Ainda pensar no processo, Revisar
 
-module RMAP (
+module RMAP #(
+    parameter logic [7:0] RST_DEST_KEY = 8'hAA // reset value of DESTINATION_KEY (0x109)
+)(
     input logic clk,
     input logic rst_n,
 
@@ -76,7 +78,7 @@ module RMAP (
     localparam logic [31:0] GENERAL_PURPOSE_REGISTER = 32'h0000_0000;
     localparam logic [31:0] TIME_CODE_ENABLE_REGISTER = 32'h0000_0001; // TC_EN = 1, same as the mem_router flip-flop reset
     localparam logic [31:0] CLOCK_CONTROL_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] DESTINATION_KEY_REGISTER = 32'h0000_00AA; // TODO verificar o valor
+    localparam logic [31:0] DESTINATION_KEY_REGISTER = {24'h0, RST_DEST_KEY};
 
     logic [7:0] bank_src_path_addr [0:11]; // TODO pensar se poderia haver uma sobrescrita
     logic [31:0] reg_bank_r_data_reg;
@@ -193,6 +195,9 @@ module RMAP (
     logic rx_pkt_abort;               // EOP/EEP no cabeçalho: descarta sem resposta
     logic rx_end_early, rx_end_seen;  // EOP/EEP nos dados: o pacote já terminou
 
+    // word address of the command, once the last target address byte is in rx_data_reg
+    wire [31:0] rx_word_addr = {rx_target_addr[23:0], rx_data_reg[7:0]} >> 2;
+
     always_comb begin
         next_state = state;
         rx_crc_data_in = rx_data_reg[7:0];
@@ -297,19 +302,11 @@ module RMAP (
                         case (rx_data_reg[5:2])
                             CMD_READ_SINGLE, 
                             CMD_READ_INC, 
-                            CMD_READ_MODIFY_WRITE: begin
-                                reg_bank_addr = ADDR_DESTINATION_KEY;
-                                reg_bank_r_en = 1'b1;
-                                next_state = RX_DESTINATION_KEY;
-                            end
+                            CMD_READ_MODIFY_WRITE,
                             CMD_WRITE: begin
                                 reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
-                                if (rx_data_reg[1:0] != 2'b01) begin
-                                    rx_error_code = 4'h9; // Verify Buffer Overrun
-                                    rx_error_detect = 1'b1;
-                                end
                             end
 
                             4'b1000, 4'b1001, 4'b1010, 4'b1011, 4'b1100, 4'b1101, 4'b1111: begin
@@ -430,7 +427,9 @@ module RMAP (
                     if (rx_data_reg[7:0] == 8'h00) begin
                         next_state = RX_TARGET_ADDRESS;
                     end else begin
-                        next_state = RX_EOP_STATE; //TODO arrumar depois
+                        next_state = RX_EOP_STATE;
+                        rx_error_detect = 1'b1;
+                        rx_error_code = 4'hA;
                     end
                 end
             end
@@ -443,17 +442,16 @@ module RMAP (
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h7;
                 end else if (rx_valid_reg && rx_cnt_target_addr == 2'b11) begin
-                    if ((({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) > REG_END_ADDR_32 || rx_data_reg[1:0] != 2'b00) begin // FIX: Padronizar endereços (reg = end/4)
+                    if (rx_word_addr > REG_END_ADDR_32 || rx_data_reg[1:0] != 2'b00) begin
                         next_state = RX_EOP_STATE;
                         rx_error_detect = 1'b1;
-                        rx_error_code = 4'hA; //RMAP Command not implemented or not authorised
+                        rx_error_code = 4'hA; // RTR-CFG-012/013: outside the map or unaligned
                     end else if ((rx_reg_command == CMD_WRITE || rx_reg_command == CMD_READ_MODIFY_WRITE) && 
-                            ((({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_NETWORK_DISCOVERY || 
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_ROUTER_IDENTITY || 
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_DEVICE_MANUFACTURER_ID)) begin // reg READ-ONLY
+                                 rx_word_addr inside {ADDR_NETWORK_DISCOVERY,ADDR_ROUTER_IDENTITY, ADDR_ERROR_ACTIVE,
+                                                      ADDR_DEVICE_MANUFACTURER_ID, ADDR_TIME_CODE}) begin // reg READ-ONLY
                         next_state = RX_EOP_STATE;
                         rx_error_detect = 1'b1;
-                        rx_error_code = 4'hA; // RMAP Command not implemented or not authorised
+                        rx_error_code = 4'hA; // RTR-CFG-016: read-only register
                     end else begin
                         next_state = RX_DATA_LENGTH; 
                     end
@@ -480,7 +478,10 @@ module RMAP (
                         end
 
                         CMD_READ_INC: begin
-                            if (24'h004 <= {rx_data_len[15:0], rx_data_reg[7:0]} && {rx_data_len[15:0], rx_data_reg[7:0]} <= 24'h428 && rx_data_reg[1:0] == 2'b00) begin
+                            if (24'h004 <= {rx_data_len[15:0], rx_data_reg[7:0]} &&
+                                {rx_data_len[15:0], rx_data_reg[7:0]} <= 24'h428 &&
+                                rx_data_reg[1:0] == 2'b00 &&
+                                13'(rx_target_addr[11:0]) + 13'({rx_data_len[3:0], rx_data_reg[7:0]}) <= 13'h428) begin
                                 next_state = RX_HEADER_CRC; 
                             end else begin
                                 next_state = RX_EOP_STATE; 

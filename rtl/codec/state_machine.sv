@@ -32,7 +32,10 @@ module state_machine (
     output reg o_rx_enable, // High in {ErrorWait, Ready, Started, Connecting, Run}
     output reg o_fct_allowed, // High in {Connecting, Run}
     output reg o_link_run, // High in {Run}
-    output reg o_link_error, // one cycle pulse after a fault in Run
+    output reg o_err_disconnect,
+    output reg o_err_parity,
+    output reg o_err_esc,
+    output reg o_err_credit,
     output reg o_left_run, // one cycle pulse after leaving Run
     output e_link_state o_state
 
@@ -62,7 +65,8 @@ module state_machine (
     wire timeout_12u8 = timer >= T_12U8_CYCLES;
 
 
-    logic next_tx_enable, next_rx_enable, next_fct_allowed, next_link_run, next_link_error, next_left_run;
+    logic next_tx_enable, next_rx_enable, next_fct_allowed, next_link_run, next_left_run;
+    logic next_err_credit, next_err_disconnect, next_err_esc, next_err_parity;
     always_ff @(posedge i_sys_clk or negedge i_sys_rstn) begin
         if (!i_sys_rstn) begin
             state <= LINK_ST_ERROR_RESET;
@@ -71,7 +75,10 @@ module state_machine (
             o_rx_enable <= 0;
             o_fct_allowed <= 0;
             o_link_run <= 0;
-            o_link_error <= 0;
+            o_err_credit <= 0;
+            o_err_disconnect <= 0;
+            o_err_esc <= 0;
+            o_err_parity <= 0;
             o_left_run <= 0;
         end else begin
             state <= next_state;
@@ -79,7 +86,10 @@ module state_machine (
             o_rx_enable <= next_rx_enable;
             o_fct_allowed <= next_fct_allowed;
             o_link_run <= next_link_run;
-            o_link_error <= next_link_error;
+            o_err_credit <= next_err_credit;
+            o_err_disconnect <= next_err_disconnect;
+            o_err_esc <= next_err_esc;
+            o_err_parity <= next_err_parity;
             o_left_run <= next_left_run;
         end
     end
@@ -89,7 +99,10 @@ module state_machine (
         timer_en = 1'b0;
         timer_clear = 1'b0;
         
-        next_link_error = 0;
+        next_err_credit = 0;
+        next_err_parity = 0;
+        next_err_disconnect = 0;
+        next_err_esc = 0;
         next_left_run = 0;
 
         case (state)
@@ -149,7 +162,10 @@ module state_machine (
             LINK_ST_RUN: begin
                 if (rx_error | credit_error | i_link_disable) begin
                     next_state = LINK_ST_ERROR_RESET;
-                    next_link_error = rx_error | credit_error;
+                    next_err_credit = credit_error | i_rx_overflow_err;
+                    next_err_parity = i_rx_parity_err;
+                    next_err_disconnect = i_disconnect;
+                    next_err_esc = i_rx_esc_err;
                     next_left_run = 1'b1;
                     timer_clear = 1'b1;
                 end
