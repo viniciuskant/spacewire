@@ -14,14 +14,9 @@ package rtr_req_pkg;
     static int unsigned n_xfail[string];
     static bit pending[string];
 
-    // spec.adoc, "Implementation status"
+    // spec.adoc, "Implementation status" (empty: the RTL meets every requirement)
     static function void init_pending();
-      string ids[] = '{
-        "RTR-GEN-002",
-        "RTR-TC-007",
-        "RTR-CFG-018",
-        "RTR-REG-030"
-      };
+      string ids[$];
       foreach (ids[i]) pending[ids[i]] = 1;
     endfunction
 

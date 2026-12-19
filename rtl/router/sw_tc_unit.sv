@@ -34,7 +34,8 @@ module sw_tc_unit #(
         src = '0;
         v   = '0;
         for (int i = N_PORTS; i >= 1; i--) begin  // de cima para baixo (menor vence)
-            if (tc_got_i[i]) begin
+            // RTR-TC-007: códigos com flags != 0 são ignorados
+            if (tc_got_i[i] && tc_rx_i[i][7:6] == 2'b00) begin
                 got = 1'b1;
                 src = PW'(unsigned'(i));
                 v   = tc_rx_i[i];

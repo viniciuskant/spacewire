@@ -111,34 +111,44 @@ module router_sva #(
 
   // ----------------------------------------------------------- time-codes
 
-  // the time-code of the lowest port that got one this cycle
-  logic tc_any;
-  logic tc_several;
-  logic [7:0] tc_low;
+  // Broadcast codes received this cycle. Only those with control flags 00
+  // are time-codes (RTR-TC-007): the others take no part in choosing the
+  // lowest port (RTR-TC-006).
+  logic [N_PORTS:1] tc_is_time;
+  logic tc_any;        // at least one time-code
+  logic tc_several;    // more than one time-code
+  logic tc_flagged;    // codes with other flags, and no time-code
+  logic [7:0] tc_low;  // the time-code of the lowest port that got one
+  logic [7:0] tc_code; // the code of the lowest port that got any
   always_comb begin
-    tc_any = |tc_got;
-    tc_several = !$onehot0(tc_got);
+    for (int p = 1; p <= N_PORTS; p++) tc_is_time[p] = tc_got[p] && tc_rx[p][7:6] == 2'b00;
+    tc_any = |tc_is_time;
+    tc_several = !$onehot0(tc_is_time);
+    tc_flagged = |tc_got && !tc_any;
     tc_low = '0;
-    for (int p = N_PORTS; p >= 1; p--)
-      if (tc_got[p]) tc_low = tc_rx[p];
+    tc_code = '0;
+    for (int p = N_PORTS; p >= 1; p--) begin
+      if (tc_is_time[p]) tc_low = tc_rx[p];
+      if (tc_got[p]) tc_code = tc_rx[p];
+    end
   end
 
   // RTR-TC-003: every time-code updates the register, valid or not
-  c_tc_update: cover property (tc_any && !tc_several && tc_low[7:6] == 2'b00) act("RTR-TC-003");
-  a_tc_update: assert property (tc_any && !tc_several && tc_low[7:6] == 2'b00 |=> tc_reg == $past(tc_low[5:0]))
+  c_tc_update: cover property (tc_any && !tc_several) act("RTR-TC-003");
+  a_tc_update: assert property (tc_any && !tc_several |=> tc_reg == $past(tc_low[5:0]))
     else fail("RTR-TC-003", $sformatf("time-code register %0d after receiving %0d", tc_reg, $past(tc_low[5:0])));
 
   // RTR-TC-006: the lowest port wins when several get one in the same cycle
-  c_tc_lowest: cover property (tc_any && tc_several && tc_low[7:6] == 2'b00) act("RTR-TC-006");
-  a_tc_lowest: assert property (tc_any && tc_several && tc_low[7:6] == 2'b00 |=> tc_reg == $past(tc_low[5:0]))
+  c_tc_lowest: cover property (tc_any && tc_several) act("RTR-TC-006");
+  a_tc_lowest: assert property (tc_any && tc_several |=> tc_reg == $past(tc_low[5:0]))
     else fail("RTR-TC-006", $sformatf("time-code register %0d, lowest port's time-code was %0d",
                                       tc_reg, $past(tc_low[5:0])));
 
   // RTR-TC-007: control flags other than 00 leave the register alone
-  c_tc_flags: cover property (tc_any && tc_low[7:6] != 2'b00) act("RTR-TC-007");
-  a_tc_flags: assert property (tc_any && tc_low[7:6] != 2'b00 |=> tc_reg == $past(tc_reg))
-    else fail("RTR-TC-007", $sformatf("time-code register changed to %0d by a code with flags %02b",
-                                      tc_reg, $past(tc_low[7:6])));
+  c_tc_flags: cover property (tc_flagged) act("RTR-TC-007");
+  a_tc_flags: assert property (tc_flagged |=> tc_reg == $past(tc_reg))
+    else fail("RTR-TC-007", $sformatf("time-code register changed from %0d to %0d by code %02h (flags %02b)",
+                                      $past(tc_reg), tc_reg, $past(tc_code), $past(tc_code[7:6])));
 endmodule
 
 bind sw_top router_sva #(.N_PORTS(N_PORTS)) u_sva (.*);

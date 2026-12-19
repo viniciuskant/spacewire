@@ -2,7 +2,9 @@
 // ver de criar um "counter externo que sinaliza um erro de Cargo too large 
 // Ainda pensar no processo, Revisar
 
-module RMAP (
+module RMAP #(
+    parameter logic [7:0] RST_DEST_KEY = 8'hAA // reset value of DESTINATION_KEY (0x109)
+)(
     input logic clk,
     input logic rst_n,
 
@@ -76,7 +78,7 @@ module RMAP (
     localparam logic [31:0] GENERAL_PURPOSE_REGISTER = 32'h0000_0000;
     localparam logic [31:0] TIME_CODE_ENABLE_REGISTER = 32'h0000_0001; // TC_EN = 1, same as the mem_router flip-flop reset
     localparam logic [31:0] CLOCK_CONTROL_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] DESTINATION_KEY_REGISTER = 32'h0000_00AA; // TODO verificar o valor
+    localparam logic [31:0] DESTINATION_KEY_REGISTER = {24'h0, RST_DEST_KEY};
 
     logic [7:0] bank_src_path_addr [0:11]; // TODO pensar se poderia haver uma sobrescrita
     logic [31:0] reg_bank_r_data_reg;
@@ -300,19 +302,11 @@ module RMAP (
                         case (rx_data_reg[5:2])
                             CMD_READ_SINGLE, 
                             CMD_READ_INC, 
-                            CMD_READ_MODIFY_WRITE: begin
-                                reg_bank_addr = ADDR_DESTINATION_KEY;
-                                reg_bank_r_en = 1'b1;
-                                next_state = RX_DESTINATION_KEY;
-                            end
+                            CMD_READ_MODIFY_WRITE,
                             CMD_WRITE: begin
                                 reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
-                                if (rx_data_reg[1:0] != 2'b01) begin
-                                    rx_error_code = 4'h9; // Verify Buffer Overrun
-                                    rx_error_detect = 1'b1;
-                                end
                             end
 
                             4'b1000, 4'b1001, 4'b1010, 4'b1011, 4'b1100, 4'b1101, 4'b1111: begin

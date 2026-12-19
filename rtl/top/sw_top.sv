@@ -1,7 +1,13 @@
 module sw_top #(
     parameter int N_PORTS = 4,
     parameter int RX_AW   = 6,
-    parameter int TX_AW   = 6
+    parameter int TX_AW   = 6,
+    // identidade (ROUTER_IDENTITY 0x101, DEVICE_MANUFACTURER_ID 0x105) e chave RMAP
+    parameter logic [15:0] DESIGN_ID       = 16'h5357,
+    parameter logic [7:0]  VERSION_MAJOR   = 8'd1,
+    parameter logic [7:0]  VERSION_MINOR   = 8'd0,
+    parameter logic [15:0] MANUFACTURER_ID = 16'h0000,
+    parameter logic [7:0]  RST_DEST_KEY    = 8'hAA   // DESTINATION_KEY (0x109) após o reset
 )(
     // Clocks e resets
     input  logic clk_sys,
@@ -193,7 +199,9 @@ module sw_top #(
     );
 
     mem_router #(
-        .N_PORTS(N_PORTS)
+        .N_PORTS(N_PORTS),
+        .ROUTER_IDENTITY({DESIGN_ID, VERSION_MAJOR, VERSION_MINOR}),
+        .DEVICE_MANUFACTURER_ID(MANUFACTURER_ID)
     ) u_mem (
         .clk(clk_sys),
         .rstn(sys_rstn),
@@ -220,6 +228,7 @@ module sw_top #(
         .link_autostart(link_autostart),
         .link_run_div(link_run_div),
 
+        .tc_reg(tc_reg),
         .tc_en(tc_en)
     );
 
@@ -323,7 +332,9 @@ module sw_top #(
     // Porta 0 - RMAP
     // ====================================================
 
-    coded_port_zero u_port0 (
+    coded_port_zero #(
+        .RST_DEST_KEY(RST_DEST_KEY)
+    ) u_port0 (
         .clk(clk_sys),
         .rst_n(sys_rstn),
 
