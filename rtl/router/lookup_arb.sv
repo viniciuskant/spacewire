@@ -18,6 +18,8 @@ module lookup_arb #(parameter N_PORTS=4) (
     input  [N_PORTS:0][7:0] addr,
     output logic [N_PORTS:0] done,             // 1 cycle: port is valid for this input
     output [$clog2(N_PORTS+1)-1:0] port,       // shared result, 0 = no route
+    output port_valid,
+    output delete_hdr,
 
     // to mem_router port B
     output [7:0] lookup_addr,
@@ -82,5 +84,7 @@ end
 
 // only the low PW bits hold the port: mem_router stores table entries as 0 or 1..N
 assign port = lookup_data[PW-1:0];
+assign port_valid = lookup_data[31];
+assign delete_hdr = lookup_data[8];
 
 endmodule

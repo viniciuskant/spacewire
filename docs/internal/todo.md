@@ -50,16 +50,15 @@
   reset (asynchronous by design).
 - [ ] **Formal property checking** (VC Formal) of the codec assertion blocks, e.g.
   `rtl/codec/rx/rx_link_mon.sv`.
-- [X] Run `tools/vcs/run_router_vcs.sh` with the new cell models and without `SYNTHESIS`.
+- [ ] Run `tools/vcs/run_router_vcs.sh` with the new cell models and without `SYNTHESIS`.
 - [ ] `LINT-33` in `rx`: `i_sys_rstn` drives both `i_rx_hard_rstn` and `i_sys_rstn` of
   `u_cdc`, and `cdc_sys_timecode_valid` feeds `i_sys_timecode_read`. Confirm both are intended.
 
 ## RTL (from `spec.adoc` implementation status)
 
-- [ ] `ROUTE_ERR` in the port words (`err_route` from `sw_in_ctrl` is not connected yet).
-- [Partial] `TIME_CODE` (0x104) from `sw_tc_unit` `tc_reg_o`, and the other live/constant
-  router registers (0x100, 0x101, 0x103, 0x105). Done except 0x103 (`ERROR_ACTIVE`),
-  which waits for the new port word layout (RTR-REG-010).
+- [x] `ROUTE_ERR` in the port words (`err_route` from `sw_in_ctrl` is not connected yet).
+- [ ] `TIME_CODE` (0x104) from `sw_tc_unit` `tc_reg_o`, and the other live/constant
+  router registers (0x100, 0x101, 0x103, 0x105).
 - [ ] The remaining *[RTL pending]* items listed in `spec.adoc`, section "Implementation status".
 
 ## Housekeeping

@@ -15,10 +15,15 @@ set VCS_DIR $::env(VCS_DIR)
 set PDK_MACRO $::env(PDK_MACRO)
 set DESIGN sw_top
 
+########## design setting ##########
+# N_PORTS = [4, 8, 16, 31]
+set N_PORTS 31
+
+
 # output dir
 set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
 
-set RUN_DIR "${DC_DIR}/runs/spw_$RUN_NAME"
+set RUN_DIR "${DC_DIR}/runs/spw_N_PORTS_${N_PORTS}/${RUN_NAME}"
 
 set REPORTS_DIR  "$RUN_DIR/reports/"
 set OUTPUTS_DIR  "$RUN_DIR/outputs"
@@ -26,10 +31,8 @@ set WORK_DIR  "$RUN_DIR/work"
 set SNAPSHOT_DIR "$RUN_DIR/snapshots"
 set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
-set CURRENT_RUN "$DC_DIR/current_run_spw"
-
-# design setting
-set DESIGN $DESIGN
+set CURRENT_RUN_DIR "$DC_DIR/current_run_spw/"
+set CURRENT_RUN "$CURRENT_RUN_DIR/N_PORTS_${N_PORTS}"
 
 
 # Seleciona o setup correspondente ou aborta com erro
@@ -55,12 +58,11 @@ set_app_var compile_seqmap_propagate_high_effort false
 set_app_var enable_recovery_removal_arcs true
 
 
-
 if {[file exists $RUN_DIR]} {
     error "RUN directory already exists: $RUN_DIR"
 }
 
-foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF] {
+foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF $CURRENT_RUN_DIR] {
     file mkdir $dir
     puts "Criado: $dir"
 }
@@ -83,7 +85,7 @@ if {![file exists $work_path]} {
 file copy "${DC_DIR}/scripts_spw" $SNAPSHOT_DIR/
 file copy "${RTL_DIR}"        $SNAPSHOT_DIR/
 
-set_host_options -max_cores 4
+set_host_options -max_cores 16
 report_host_options
 
 

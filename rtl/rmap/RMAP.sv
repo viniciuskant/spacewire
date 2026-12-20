@@ -2,7 +2,9 @@
 // ver de criar um "counter externo que sinaliza um erro de Cargo too large 
 // Ainda pensar no processo, Revisar
 
-module RMAP (
+module RMAP #(
+    parameter logic [7:0] RST_DEST_KEY = 8'hAA // reset value of DESTINATION_KEY (0x109)
+)(
     input logic clk,
     input logic rst_n,
 
@@ -46,7 +48,7 @@ module RMAP (
 
     logic [8:0] cnt_rst;
     // Varredura de reset: 0x020--0x0FE grava 0 (tabela de rotas sem rota), 0x0FF é ignorado
-    // e os graváveis de 0x100--0x109 recebem os valores iniciais. Não começa em 0: 0x001--N são os
+    // e 0x100--0x109 recebe os valores iniciais. Não começa em 0: 0x001--N são os
     // registradores das portas (flip-flops com reset próprio). ~234 ciclos, antes de
     // qualquer link chegar a Run.
     localparam logic [8:0] RST_SWEEP_START = 9'h020;
@@ -67,11 +69,16 @@ module RMAP (
     localparam logic [31:0] ADDR_CLOCK_CONTROL = 32'h0000_0108;
     localparam logic [31:0] ADDR_DESTINATION_KEY = 32'h0000_0109;
 
+    localparam logic [31:0] NETWORK_DISCOVERY_REGISTER = 32'h0000_0000;
+    localparam logic [31:0] ROUTER_IDENTITY_REGISTER = 32'h0000_0000;
     localparam logic [31:0] ROUTER_CONTROL_REGISTER = 32'h0000_0000;
+    localparam logic [31:0] ERROR_ACTIVE_REGISTER = 32'h0000_0000;
+    localparam logic [31:0] TIME_CODE_REGISTER = 32'h0000_0000;
+    localparam logic [31:0] DEVICE_MANUFACTURER_ID_REGISTER = 32'h0000_0000;
     localparam logic [31:0] GENERAL_PURPOSE_REGISTER = 32'h0000_0000;
     localparam logic [31:0] TIME_CODE_ENABLE_REGISTER = 32'h0000_0001; // TC_EN = 1, same as the mem_router flip-flop reset
     localparam logic [31:0] CLOCK_CONTROL_REGISTER = 32'h0000_0000;
-    localparam logic [31:0] DESTINATION_KEY_REGISTER = 32'h0000_00AA; // TODO verificar o valor
+    localparam logic [31:0] DESTINATION_KEY_REGISTER = {24'h0, RST_DEST_KEY};
 
     logic [7:0] bank_src_path_addr [0:11]; // TODO pensar se poderia haver uma sobrescrita
     logic [31:0] reg_bank_r_data_reg;
@@ -151,7 +158,6 @@ module RMAP (
     logic [1:0] rx_reg_packet_type;
     logic [3:0] rx_reg_command;
     logic [3:0] rx_reg_src_path_addr_len, rx_cnt_src_path_addr, rx_src_path_valid_len;
-    logic rx_src_path_addr_zero_detected;
     logic rx_src_path_addr_nonzero_detected;
     logic [7:0] rx_reg_src_logical_addr, tx_reg_src_logical_addr;
     logic [15:0] rx_transaction_id;
@@ -186,6 +192,11 @@ module RMAP (
 
     logic [31:0] tx_reg_rmw_data;
     logic no_reply_packet, no_reply_packet_reg;
+    logic rx_pkt_abort;               // EOP/EEP no cabeçalho: descarta sem resposta
+    logic rx_end_early, rx_end_seen;  // EOP/EEP nos dados: o pacote já terminou
+
+    // word address of the command, once the last target address byte is in rx_data_reg
+    wire [31:0] rx_word_addr = {rx_target_addr[23:0], rx_data_reg[7:0]} >> 2;
 
     always_comb begin
         next_state = state;
@@ -202,6 +213,8 @@ module RMAP (
         tx_valid = 1'b0;
         rx_error_detect = 1'b0;
         no_reply_packet = 1'b0;
+        rx_pkt_abort = 1'b0;
+        rx_end_early = 1'b0;
 
         case (state)
             RX_RST_STATE: begin
@@ -219,11 +232,13 @@ module RMAP (
                     end
                     reg_bank_addr = cnt_rst;
                     reg_bank_w_en = 1'b1;
-                    // só os registradores graváveis: 0x100, 0x101, 0x103--0x105 são constantes ou vivos no mem_router
                     case (cnt_rst)
-                        REG_BASE_ADDR + 9'd0, REG_BASE_ADDR + 9'd1, REG_BASE_ADDR + 9'd3,
-                        REG_BASE_ADDR + 9'd4, REG_BASE_ADDR + 9'd5: reg_bank_w_en = 1'b0;
+                        REG_BASE_ADDR + 9'd0: reg_bank_w_data = NETWORK_DISCOVERY_REGISTER;
+                        REG_BASE_ADDR + 9'd1: reg_bank_w_data = ROUTER_IDENTITY_REGISTER;
                         REG_BASE_ADDR + 9'd2: reg_bank_w_data = ROUTER_CONTROL_REGISTER;
+                        REG_BASE_ADDR + 9'd3: reg_bank_w_data = ERROR_ACTIVE_REGISTER;
+                        REG_BASE_ADDR + 9'd4: reg_bank_w_data = TIME_CODE_REGISTER;
+                        REG_BASE_ADDR + 9'd5: reg_bank_w_data = DEVICE_MANUFACTURER_ID_REGISTER;
                         REG_BASE_ADDR + 9'd6: reg_bank_w_data = GENERAL_PURPOSE_REGISTER;
                         REG_BASE_ADDR + 9'd7: reg_bank_w_data = TIME_CODE_ENABLE_REGISTER;
                         REG_BASE_ADDR + 9'd8: reg_bank_w_data = CLOCK_CONTROL_REGISTER;
@@ -287,19 +302,11 @@ module RMAP (
                         case (rx_data_reg[5:2])
                             CMD_READ_SINGLE, 
                             CMD_READ_INC, 
-                            CMD_READ_MODIFY_WRITE: begin
-                                reg_bank_addr = ADDR_DESTINATION_KEY;
-                                reg_bank_r_en = 1'b1;
-                                next_state = RX_DESTINATION_KEY;
-                            end
+                            CMD_READ_MODIFY_WRITE,
                             CMD_WRITE: begin
                                 reg_bank_addr = ADDR_DESTINATION_KEY;
                                 reg_bank_r_en = 1'b1;
                                 next_state = RX_DESTINATION_KEY;
-                                if (rx_data_reg[1:0] != 2'b01) begin
-                                    rx_error_code = 4'h9; // Verify Buffer Overrun
-                                    rx_error_detect = 1'b1;
-                                end
                             end
 
                             4'b1000, 4'b1001, 4'b1010, 4'b1011, 4'b1100, 4'b1101, 4'b1111: begin
@@ -403,10 +410,9 @@ module RMAP (
                 end else if (rx_valid_reg && (rx_data_reg == EEP_PACKET)) begin
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h7;
-                end else if (rx_error_code_reg != 0) begin
-                    next_state = RX_EOP_STATE;
                 end else if (rx_valid_reg) begin
-                    next_state = RX_EXTENDED_ADDRESS;
+                    // espera o byte chegar mesmo com erro, senão a resposta sai com o ID antigo
+                    next_state = (rx_error_code_reg != 0) ? RX_EOP_STATE : RX_EXTENDED_ADDRESS;
                 end
             end
 
@@ -421,7 +427,9 @@ module RMAP (
                     if (rx_data_reg[7:0] == 8'h00) begin
                         next_state = RX_TARGET_ADDRESS;
                     end else begin
-                        next_state = RX_EOP_STATE; //TODO arrumar depois
+                        next_state = RX_EOP_STATE;
+                        rx_error_detect = 1'b1;
+                        rx_error_code = 4'hA;
                     end
                 end
             end
@@ -434,19 +442,16 @@ module RMAP (
                     rx_error_detect = 1'b1;
                     rx_error_code = 4'h7;
                 end else if (rx_valid_reg && rx_cnt_target_addr == 2'b11) begin
-                    if ((({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) > REG_END_ADDR_32 || rx_data_reg[1:0] != 2'b00) begin // FIX: Padronizar endereços (reg = end/4)
+                    if (rx_word_addr > REG_END_ADDR_32 || rx_data_reg[1:0] != 2'b00) begin
                         next_state = RX_EOP_STATE;
                         rx_error_detect = 1'b1;
-                        rx_error_code = 4'hA; //RMAP Command not implemented or not authorised
+                        rx_error_code = 4'hA; // RTR-CFG-012/013: outside the map or unaligned
                     end else if ((rx_reg_command == CMD_WRITE || rx_reg_command == CMD_READ_MODIFY_WRITE) && 
-                            ((({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_NETWORK_DISCOVERY || 
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_ROUTER_IDENTITY ||
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_ERROR_ACTIVE ||
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_TIME_CODE ||
-                            (({rx_target_addr[23:0], rx_data_reg[7:0]}) >> 2) == ADDR_DEVICE_MANUFACTURER_ID)) begin // reg READ-ONLY
+                                 rx_word_addr inside {ADDR_NETWORK_DISCOVERY,ADDR_ROUTER_IDENTITY, ADDR_ERROR_ACTIVE,
+                                                      ADDR_DEVICE_MANUFACTURER_ID, ADDR_TIME_CODE}) begin // reg READ-ONLY
                         next_state = RX_EOP_STATE;
                         rx_error_detect = 1'b1;
-                        rx_error_code = 4'hA; // RMAP Command not implemented or not authorised
+                        rx_error_code = 4'hA; // RTR-CFG-016: read-only register
                     end else begin
                         next_state = RX_DATA_LENGTH; 
                     end
@@ -473,7 +478,10 @@ module RMAP (
                         end
 
                         CMD_READ_INC: begin
-                            if (24'h004 <= {rx_data_len[15:0], rx_data_reg[7:0]} && {rx_data_len[15:0], rx_data_reg[7:0]} <= 24'h428 && rx_data_reg[1:0] == 2'b00) begin
+                            if (24'h004 <= {rx_data_len[15:0], rx_data_reg[7:0]} &&
+                                {rx_data_len[15:0], rx_data_reg[7:0]} <= 24'h428 &&
+                                rx_data_reg[1:0] == 2'b00 &&
+                                13'(rx_target_addr[11:0]) + 13'({rx_data_len[3:0], rx_data_reg[7:0]}) <= 13'h428) begin
                                 next_state = RX_HEADER_CRC; 
                             end else begin
                                 next_state = RX_EOP_STATE; 
@@ -575,7 +583,11 @@ module RMAP (
             end
 
             RX_EOP_STATE: begin // TODO incompleto, não esquecer de verificar se de fato chega um EOP
-                if (rx_valid_reg) begin
+                if (rx_end_seen) begin // EOP/EEP já veio nos dados: responde com status 5/7
+                    busy = 1'b1;       // não lê o próximo pacote antes da resposta
+                    if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
+                    else next_state = TX_SRC_PATH_ADDRESS;
+                end else if (rx_valid_reg) begin
                     if (no_reply_packet_reg) begin // FIX: pega CRC errado
                         if (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET) next_state = RX_IDLE;
                     end else if (rx_error_code_reg == '0) begin
@@ -600,7 +612,7 @@ module RMAP (
                         end
                     end else begin
                         if (rx_valid_reg) begin
-                            if (rx_data_reg == EOP_PACKET) begin
+                            if (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET) begin
                                 if (rx_src_path_valid_len == '0) next_state = TX_SRC_LOGICAL_ADDRESS;
                                 else next_state = TX_SRC_PATH_ADDRESS;
                                 rx_error_code = 4'h0;
@@ -832,6 +844,27 @@ module RMAP (
             default: next_state = RX_IDLE;
         endcase
 
+        // EOP/EEP antes da hora fecha o pacote. No cabeçalho ele é descartado sem
+        // resposta; nos dados (ou no lugar do CRC dos dados) a resposta sai com o
+        // status 5 (EOP) ou 7 (EEP), já marcado acima.
+        if (rx_valid_reg && (rx_data_reg == EOP_PACKET || rx_data_reg == EEP_PACKET)) begin
+            case (state)
+                RX_PROTOCOL_ID, RX_COMMAND_BYTE, RX_DESTINATION_KEY, RX_SRC_PATH_ADDRESS,
+                RX_SRC_LOGICAL_ADDRESS, RX_TRANSACTION_ID_MS, RX_TRANSACTION_ID_LS,
+                RX_EXTENDED_ADDRESS, RX_TARGET_ADDRESS, RX_DATA_LENGTH, RX_HEADER_CRC: begin
+                    next_state = RX_IDLE;
+                    rx_error_detect = 1'b0;
+                    rx_pkt_abort = 1'b1;
+                end
+                RX_DATA_STATE, RX_MASK_STATE, RX_DATA_CRC: begin
+                    next_state = RX_EOP_STATE;
+                    rx_end_early = 1'b1;
+                    busy = 1'b1; // o próximo byte esperaria em RX_EOP_STATE e se perderia
+                end
+                default: ;
+            endcase
+        end
+
         tx_crc_data_in = tx_data[7:0];
         if (tx_reg_bank_r_en) reg_bank_r_en = 1'b1;
     end
@@ -840,8 +873,8 @@ module RMAP (
         if (!rst_n) begin
             state <= RX_RST_STATE;
             rx_crc_reg <= 8'h00;
-            rx_src_path_addr_zero_detected <= '0;
             rx_src_path_addr_nonzero_detected <= '0;
+            rx_end_seen <= 1'b0;
             cnt_rst <= RST_SWEEP_START;
             rx_cnt_src_path_addr <= '0;
             rx_src_path_valid_len <= '0;
@@ -864,6 +897,8 @@ module RMAP (
             if (rx_error_detect && rx_error_code_reg == '0) rx_error_code_reg <= rx_error_code;
 
             if (rx_crc_valid) rx_crc_reg <= rx_crc_next;
+            if (rx_pkt_abort) rx_crc_reg <= 8'h00; // o próximo pacote começa o CRC do zero
+            if (rx_end_early) rx_end_seen <= 1'b1;
             if (tx_valid && state != TX_SRC_PATH_ADDRESS) tx_crc_reg <= tx_crc_next;//FIX: Tira reply address do CRC
 
             case (state)
@@ -876,7 +911,6 @@ module RMAP (
                     rx_error_code_reg <= rx_error_detect ? rx_error_code : '0;
                     rx_src_path_valid_len <= '0;
                     rx_cnt_src_path_addr <= '0;
-                    rx_src_path_addr_zero_detected <= '0;
                     rx_src_path_addr_nonzero_detected <= '0;
                     rx_cnt_target_addr <= '0;
                     rx_target_addr <= '0;
@@ -885,6 +919,7 @@ module RMAP (
                     rx_cnt_data <= '0;
                     rx_cnt_mask <= '0;
                     no_reply_packet_reg <= '0;
+                    rx_end_seen <= 1'b0;
                 end
 
                 RX_PROTOCOL_ID: begin
@@ -896,15 +931,10 @@ module RMAP (
 
                 RX_SRC_PATH_ADDRESS: begin
                     if (rx_valid_reg) begin
+                        // zeros à esquerda são ignorados; um zero depois de um byte não zero
+                        // já leva a RX_EOP_STATE sem resposta, então todo byte não zero é do caminho
                         if (|rx_data_reg) begin
                             rx_src_path_addr_nonzero_detected <= 1'b1;
-                        end
-
-                        if (!(|rx_data_reg)) begin //FIX: Mudei de  (!|rx_data_reg) por erro
-                            rx_src_path_addr_zero_detected <= 1'b1;
-                        end
-
-                        if ((|rx_data_reg) && !rx_src_path_addr_zero_detected) begin
                             bank_src_path_addr[rx_src_path_valid_len] <= rx_data_reg[7:0];
                             rx_src_path_valid_len <= rx_src_path_valid_len + 1'b1; 
                         end

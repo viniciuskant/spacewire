@@ -49,11 +49,15 @@ match
 #apos o match da para aplicar comandos para tentar achar certos erros e poupar o tempo o verify
 
 verify
-analyze_points -failing
 
-report_status > $REPORTS_DIR/formality_status.rpt
+if {!$ok} {
+    analyze_points -failing
+}
+
+# 3) relatórios (sempre)
+report_status         > $REPORTS_DIR/formality_status.rpt
 report_failing_points > $REPORTS_DIR/formality_failing.rpt
-report_aborted > $REPORTS_DIR/formality_aborted.rpt
+report_aborted        > $REPORTS_DIR/formality_aborted.rpt
 report_unmatched_points > $REPORTS_DIR/formality_unmatched.rpt
 
 # exit

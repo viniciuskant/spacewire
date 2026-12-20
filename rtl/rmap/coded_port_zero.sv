@@ -1,6 +1,7 @@
 module coded_port_zero #(
     parameter int DATA_WIDTH_FIFO = 9,
-    parameter int DEPTH_FIFO = 16
+    parameter int DEPTH_FIFO = 16,
+    parameter logic [7:0] RST_DEST_KEY = 8'hAA // reset value of DESTINATION_KEY
 )(
     input logic clk,
     input logic rst_n,
@@ -63,7 +64,9 @@ module coded_port_zero #(
     assign tx_fifo_rinc = ~tx_fifo_rempty & spw_tx_ready;
 
 
-    RMAP u_rmap (
+    RMAP #(
+        .RST_DEST_KEY(RST_DEST_KEY)
+    ) u_rmap (
         .clk (clk),
         .rst_n (rst_n),
 

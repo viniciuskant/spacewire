@@ -12,7 +12,8 @@ export DC_DIR="${TOOLS_DIR}/dc"
 export FC_DIR="${TOOLS_DIR}/fc"
 export FM_DIR="${TOOLS_DIR}/fm"
 export VCS_DIR="${TOOLS_DIR}/vcs"
-
+export LC_DIR="${TOOLS_DIR}/lc"
+export ICC2_DIR="${TOOLS_DIR}/icc2"
 
 export PDK_MACRO=IHP130   # or SAED32, or SAED90, or IHP130, or NULL
 
@@ -24,6 +25,9 @@ MODULES=(
     "vcs/W-2024.09-SP2-3"
     "verdi/W-2024.09-SP2-6"
     "fm/W-2024.09-SP5"
+    "lc/test_rel_X-2025.06-SP3"
+    "mw/"
+    "icc2/W-2024.09-SP3"
 )
 
 for mod in "${MODULES[@]}"; do
