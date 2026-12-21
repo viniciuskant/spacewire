@@ -111,9 +111,10 @@ wire [7:0] cdc_sys_timecode_data;
 cdc_sys_rx u_cdc (
     // ----- RX domain ----- 
     .i_rx_clk(rx_clk), // recovered rising edge
-    // RX hard reset (global reset). Used to reset
-    // CDC primitives.
-    .i_rx_hard_rstn(i_sys_rstn), 
+    // functional reset: flushes the FIFOs and the counters. Nothing is
+    // lost: u_bufwr already drops what the FIFO holds and u_mon ignores
+    // activity while RX is disabled.
+    .i_rx_rstn(rx_rstn),
 
     // FSM signals, all sticky
     .i_rx_got_null(cdc_rx_got_null), 

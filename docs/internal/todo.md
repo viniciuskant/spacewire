@@ -51,8 +51,10 @@
 - [ ] **Formal property checking** (VC Formal) of the codec assertion blocks, e.g.
   `rtl/codec/rx/rx_link_mon.sv`.
 - [ ] Run `tools/vcs/run_router_vcs.sh` with the new cell models and without `SYNTHESIS`.
-- [ ] `LINT-33` in `rx`: `i_sys_rstn` drives both `i_rx_hard_rstn` and `i_sys_rstn` of
-  `u_cdc`, and `cdc_sys_timecode_valid` feeds `i_sys_timecode_read`. Confirm both are intended.
+- [ ] `LINT-33` in `rx`: `cdc_sys_timecode_valid` feeds `i_sys_timecode_read`. Confirm it is
+  intended. (The other half, `i_sys_rstn` driving both `i_rx_hard_rstn` and `i_sys_rstn` of
+  `u_cdc`, is gone: RDC found the hard reset split the RX FIFO pointers, so `i_rx_hard_rstn`
+  was removed and the RX FIFOs and counters use `rx_rstn` on both sides.)
 
 ## RTL (from `spec.adoc` implementation status)
 

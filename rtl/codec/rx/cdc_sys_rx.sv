@@ -1,9 +1,11 @@
 module cdc_sys_rx (
     // ----- RX domain ----- 
     input i_rx_clk, // recovered clock
-    // RX hard reset (global reset). Used to reset
-    // CDC primitives.
-    input i_rx_hard_rstn, 
+    // functional RX reset (a clk_sys flop), the only reset of the RX
+    // domain. Resets both sides of the counters and FIFOs: the decoder
+    // feeding them is cleared by this reset, so their state must be too,
+    // or its assertion near an RX clock edge can split their pointers.
+    input i_rx_rstn,
 
     // FSM signals, all sticky
     input i_rx_got_null, 
@@ -53,28 +55,28 @@ module cdc_sys_rx (
 
 sync_gray #(.WIDTH(4)) u_gray_fct (
     .i_w_clk(i_rx_clk),
-    .i_w_rstn(i_rx_hard_rstn),
+    .i_w_rstn(i_rx_rstn),
     .i_inc(i_rx_inc_fct),
     .i_r_clk(i_sys_clk),
-    .i_r_rstn(i_sys_rstn),
+    .i_r_rstn(i_rx_rstn),
     .o_delta(o_sys_fct_delta)
 );
 // if RX is clocked, we got a bit, so
 // `i_inc` can be 1
 sync_gray #(.WIDTH(4)) u_gray_act_pos (
     .i_w_clk(i_rx_clk),
-    .i_w_rstn(i_rx_hard_rstn),
+    .i_w_rstn(i_rx_rstn),
     .i_inc(1'b1),
     .i_r_clk(i_sys_clk),
-    .i_r_rstn(i_sys_rstn),
+    .i_r_rstn(i_rx_rstn),
     .o_delta(o_sys_activity_pos_count)
 );
 sync_gray #(.W_NEGEDGE(1), .WIDTH(4)) u_gray_act_neg (
     .i_w_clk(i_rx_clk),
-    .i_w_rstn(i_rx_hard_rstn),
+    .i_w_rstn(i_rx_rstn),
     .i_inc(1'b1),
     .i_r_clk(i_sys_clk),
-    .i_r_rstn(i_sys_rstn),
+    .i_r_rstn(i_rx_rstn),
     .o_delta(o_sys_activity_neg_count)
 );
 
@@ -119,11 +121,11 @@ wire nchar_empty;
 assign o_sys_nchar_valid = !nchar_empty;
 async_fifo #(.DSIZE(9), .ASIZE(3)) u_afifo_nchar (
     .i_wclk(i_rx_clk),
-    .i_wrst_n(i_rx_hard_rstn),
+    .i_wrst_n(i_rx_rstn),
     .i_wr(i_rx_nchar_wr),
     .i_wdata(i_rx_nchar),
     .i_rclk(i_sys_clk),
-    .i_rrst_n(i_sys_rstn),
+    .i_rrst_n(i_rx_rstn),
     .i_rd(i_sys_nchar_read),
     .o_rdata(o_sys_nchar),
     .o_rempty(nchar_empty),
@@ -134,11 +136,11 @@ wire tc_empty;
 assign o_sys_timecode_valid = !tc_empty;
 async_fifo #(.DSIZE(8), .ASIZE(2)) u_afifo_tc (
     .i_wclk(i_rx_clk),
-    .i_wrst_n(i_rx_hard_rstn),
+    .i_wrst_n(i_rx_rstn),
     .i_wr(i_rx_timecode_wr),
     .i_wdata(i_rx_timecode),
     .i_rclk(i_sys_clk),
-    .i_rrst_n(i_sys_rstn),
+    .i_rrst_n(i_rx_rstn),
     .i_rd(i_sys_timecode_read),
     .o_rdata(o_sys_timecode),
     .o_rempty(tc_empty),

@@ -21,6 +21,7 @@ spw_clocks::create_clocks i_sys_clk i_tx_clk
 spw_codec::constraints "" clk_sys clk_tx i_D i_S o_D o_S
 check_timing
 spw_codec::impl ""
+write_sdc -nosplit "${OUTPUTS_DIR}/sdc/mapped.sdc"
 
 source "${SCRIPTS_DIR}/compile.tcl"
 set_svf -off
