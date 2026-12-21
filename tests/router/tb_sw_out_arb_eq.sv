@@ -1,11 +1,13 @@
 `timescale 1ns/1ps
 
-// equivalência ciclo a ciclo: sw_out_arb x sw_out_arb_mask
+// equivalência ciclo a ciclo: sw_out_arb x variantes do grupo 1 (mask, dbl, rot, sub)
 module tb_sw_out_arb_eq;
 
     localparam int N_LANES  = 6;
+    localparam int N_VAR    = 4;
     localparam int N_CYCLES = 200000;               // ciclos comparados por N
     localparam int N_LIST [0:N_LANES-1] = '{2, 4, 8, 16, 31, 32};
+    localparam string VAR_NAME [0:N_VAR-1] = '{"sw_out_arb_mask", "sw_out_arb_dbl", "sw_out_arb_rot", "sw_out_arb_sub"};
 
     logic clk;
     int   n_pass = 0;
@@ -27,7 +29,7 @@ module tb_sw_out_arb_eq;
         end
     endtask
 
-    // Um par de árbitros por N, com as mesmas entradas
+    // O sw_out_arb e as variantes por N, com as mesmas entradas
     for (genvar g = 0; g < N_LANES; g++) begin : g_n
         localparam int N  = N_LIST[g];
         localparam int PW = $clog2(N + 1);
@@ -35,9 +37,12 @@ module tb_sw_out_arb_eq;
         logic          rst_n;
         logic [N:0]    req;
         logic          wr_en, marker;
-        logic [N:0]    gnt_a, gnt_b;                // a = sw_out_arb, b = sw_out_arb_mask
-        logic          busy_a, busy_b;
-        logic [PW-1:0] owner_a, owner_b;
+        logic [N:0]    gnt_a;                       // a = sw_out_arb
+        logic          busy_a;
+        logic [PW-1:0] owner_a;
+        logic [N:0]    gnt_v   [0:N_VAR-1];         // variantes, na ordem de VAR_NAME
+        logic          busy_v  [0:N_VAR-1];
+        logic [PW-1:0] owner_v [0:N_VAR-1];
 
         sw_out_arb #(.N_PORTS(N)) dut_a (
             .clk(clk), .rst_n(rst_n),
@@ -45,14 +50,32 @@ module tb_sw_out_arb_eq;
             .gnt_o(gnt_a), .busy_o(busy_a), .owner_o(owner_a)
         );
 
-        sw_out_arb_mask #(.N_PORTS(N)) dut_b (
+        sw_out_arb_mask #(.N_PORTS(N)) dut_mask (
             .clk(clk), .rst_n(rst_n),
             .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
-            .gnt_o(gnt_b), .busy_o(busy_b), .owner_o(owner_b)
+            .gnt_o(gnt_v[0]), .busy_o(busy_v[0]), .owner_o(owner_v[0])
+        );
+
+        sw_out_arb_dbl #(.N_PORTS(N)) dut_dbl (
+            .clk(clk), .rst_n(rst_n),
+            .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
+            .gnt_o(gnt_v[1]), .busy_o(busy_v[1]), .owner_o(owner_v[1])
+        );
+
+        sw_out_arb_rot #(.N_PORTS(N)) dut_rot (
+            .clk(clk), .rst_n(rst_n),
+            .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
+            .gnt_o(gnt_v[2]), .busy_o(busy_v[2]), .owner_o(owner_v[2])
+        );
+
+        sw_out_arb_sub #(.N_PORTS(N)) dut_sub (
+            .clk(clk), .rst_n(rst_n),
+            .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
+            .gnt_o(gnt_v[3]), .busy_o(busy_v[3]), .owner_o(owner_v[3])
         );
 
         int   mode;                                 // padrão de pedidos (0--6)
-        int   n_dev;                                // ciclos com desvio
+        int   n_dev [0:N_VAR-1];                    // ciclos com desvio, por variante
         int   n_gnt;                                // concessões
         int   n_pair;                               // pares (último, vencedor) já vistos
         int   last;                                 // último dono (N depois do reset)
@@ -81,7 +104,8 @@ module tb_sw_out_arb_eq;
         endtask
 
         initial begin
-            mode = 0; n_dev = 0; n_gnt = 0; n_pair = 0; last = N; busy_d = 1'b0;
+            mode = 0; n_gnt = 0; n_pair = 0; last = N; busy_d = 1'b0;
+            for (int v = 0; v < N_VAR; v++) n_dev[v] = 0;
             for (int i = 0; i <= N; i++) for (int j = 0; j <= N; j++) seen[i][j] = 1'b0;
             rst_n = 1'b0; req = '0; wr_en = 1'b0; marker = 1'b0;
             repeat (3) @(negedge clk);
@@ -90,12 +114,14 @@ module tb_sw_out_arb_eq;
                 @(negedge clk);
                 drive();
                 #5;      // entradas novas já estáveis: pega também caminho combinacional até a saída
-                if (gnt_a !== gnt_b || busy_a !== busy_b || owner_a !== owner_b) begin
-                    if (n_dev == 0)
-                        pass_fail($sformatf("N=%0d", N), 1'b0,
-                                  $sformatf("ciclo %0d: sw_out_arb gnt=%b busy=%b owner=%0d, mask gnt=%b busy=%b owner=%0d (último dono %0d)",
-                                            c, gnt_a, busy_a, owner_a, gnt_b, busy_b, owner_b, last));
-                    n_dev++;
+                for (int v = 0; v < N_VAR; v++) begin
+                    if (gnt_a !== gnt_v[v] || busy_a !== busy_v[v] || owner_a !== owner_v[v]) begin
+                        if (n_dev[v] == 0)
+                            pass_fail($sformatf("N=%0d %s", N, VAR_NAME[v]), 1'b0,
+                                      $sformatf("ciclo %0d: sw_out_arb gnt=%b busy=%b owner=%0d, variante gnt=%b busy=%b owner=%0d (último dono %0d)",
+                                                c, gnt_a, busy_a, owner_a, gnt_v[v], busy_v[v], owner_v[v], last));
+                        n_dev[v]++;
+                    end
                 end
                 if (!rst_n) begin
                     last = N;
@@ -110,10 +136,13 @@ module tb_sw_out_arb_eq;
                 busy_d = busy_a;
             end
 
-            if (n_dev == 0)
-                pass_fail($sformatf("N=%0d", N), 1'b1, $sformatf("%0d ciclos iguais, %0d concessões", N_CYCLES, n_gnt));
-            else
-                $display("       N=%0d: %0d de %0d ciclos com desvio", N, n_dev, N_CYCLES);
+            for (int v = 0; v < N_VAR; v++) begin
+                if (n_dev[v] == 0)
+                    pass_fail($sformatf("N=%0d %s", N, VAR_NAME[v]), 1'b1,
+                              $sformatf("%0d ciclos iguais, %0d concessões", N_CYCLES, n_gnt));
+                else
+                    $display("       N=%0d %s: %0d de %0d ciclos com desvio", N, VAR_NAME[v], n_dev[v], N_CYCLES);
+            end
             // cada último dono já foi seguido por cada vencedor: a máscara foi testada em todas as posições
             pass_fail($sformatf("N=%0d cobertura (último dono, vencedor)", N), n_pair == (N + 1) * (N + 1),
                       $sformatf("%0d de %0d pares", n_pair, (N + 1) * (N + 1)));

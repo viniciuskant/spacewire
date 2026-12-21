@@ -132,16 +132,16 @@ function run_sw_out_arb_test {
     ./obj_dir/Vtb_sw_out_arb
 }
 
-# Equivalência ciclo a ciclo sw_out_arb x sw_out_arb_mask (SEED=<n> escolhe a semente)
+# Equivalência ciclo a ciclo sw_out_arb x variantes mask, dbl, rot e sub (SEED=<n> escolhe a semente)
 function run_sw_out_arb_eq_test {
     echo "Executando teste sw_out_arb_eq"
     verilator --top-module tb_sw_out_arb_eq \
         "${TESTS_DIR}/router/tb_sw_out_arb_eq.sv" \
-        "${RTL_DIR}/router/sw_out_arb.sv" \
-        "${RTL_DIR}/router/sw_out_arb_mask.sv" \
+        "${RTL_DIR}"/router/sw_out_arb*.sv \
         ${VERILATOR_FLAGS}
-    ./obj_dir/Vtb_sw_out_arb_eq ${SEED:+"+verilator+seed+${SEED}"}
+    ./obj_dir/Vtb_sw_out_arb_eq +verilator+error+limit+100 ${SEED:+"+verilator+seed+${SEED}"}
 }
+
 
 function run_sw_tc_unit_test {
     echo "Executando teste sw_tc_unit"
