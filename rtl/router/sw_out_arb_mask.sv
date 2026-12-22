@@ -1,11 +1,6 @@
-// Árbitro de saída com round-robin por máscara: mesmas portas e mesmo ciclo a ciclo do sw_out_arb.
-//
+// Árbitro de saída com round-robin por máscara
 // Ordem de busca: last+1, ..., N, 0, ..., last. Os pedidos depois de last_q têm preferência;
-// sem nenhum, vale o menor índice de todos (deu a volta).
-//
-//   exemplo N = 4, last_q = 2:  mask = 11000
-//     req = 10011 -> req_m = 10000 -> ganha 4
-//     req = 00011 -> req_m = 00000 -> ganha 0
+
 module sw_out_arb_mask #(
     parameter int N_PORTS = 4                    // portas físicas (2--31)
 )(
