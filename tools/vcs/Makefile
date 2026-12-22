@@ -21,7 +21,7 @@ COV_RUN=$(if $(filter 1,$(COV)),-cm $(CM) -cm_name $(TEST)_s$(SEED),)
 # link in Run to the end of the test, to work/router_n<N>_<test>.saif for
 # power estimation in synthesis
 SAIF?=0
-SAIF_BUILD=$(if $(filter 1,$(SAIF)),+define+SAIF,)
+SAIF_BUILD=$(if $(filter 1,$(SAIF)),+define+SAIF +memcbk -lca,)
 SAIF_RUN=$(if $(filter 1,$(SAIF)),+SAIF_FILE=$(ROUTER_DIR)_$(TEST).saif,)
 
 # build once, then run any codec test: make codec TEST=codec_smoke_test

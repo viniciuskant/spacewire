@@ -90,6 +90,7 @@ module router_top;
   string saif_file;
   initial begin
     if (!$value$plusargs("SAIF_FILE=%s", saif_file)) saif_file = "router.saif";
+    $set_gate_level_monitoring("rtl_on", "sv", "mda");
     $set_toggle_region(router_top.dut);
     wait (rst_n && &dut.link_run_codec);
     tb_log::info("TOP", $sformatf("SAIF: toggle counting starts, file %s", saif_file), LOG_LOW);
