@@ -1,4 +1,6 @@
 # Fluxo do roteador (scripts_spw/dc_top.tcl) + área e slack dos árbitros de saída; chamado pelo run_dc_spw_arb.sh
+# o run_dc_spw.sh chama o dc_top.tcl direto no -f; aqui há um source a mais: erro de Tcl não pode parar o fluxo
+set_app_var sh_continue_on_error true
 source "$::env(DC_DIR)/scripts_spw/dc_top.tcl"
 
 set ARB_NAME $::env(ARB_NAME)
@@ -35,15 +37,26 @@ proc worst_slack {paths} {
     return $s
 }
 set slack_chip [worst_slack [get_timing_paths -delay_type max]]
-set arbs [get_cells -quiet -hierarchical -filter "is_hierarchical==true && ref_name=~${ARB_NAME}_N_PORTS*"]
+# árbitros pela instância (igual ao parser de área): o ref_name muda com o árbitro e com a uniquificação
+set arbs [get_cells -quiet -filter "is_hierarchical==true" {g_port*.u_arb}]
+if {[sizeof_collection $arbs] == 0} {
+    set arbs [get_cells -quiet -hierarchical -filter "is_hierarchical==true && full_name=~g_port*.u_arb"]
+}
 set slack_arb ""
 if {[sizeof_collection $arbs] > 0} {
-    set arb_pins [get_pins -of_objects $arbs]
+    # sem clk e rst_n: o caminho de reset (recovery) passa pelo rst_n e não é lógica do árbitro
+    set arb_pins [get_pins -of_objects $arbs -filter "full_name!~*/clk && full_name!~*/rst_n"]
     set slack_arb [worst_slack [get_timing_paths -delay_type max -through $arb_pins]]
+    # reg -> reg dentro do árbitro não cruza a borda: pega pelos registradores dele
+    set arb_regs [get_cells -quiet -hierarchical -filter "is_sequential==true && full_name=~g_port*.u_arb/*"]
+    if {[sizeof_collection $arb_regs] > 0} {
+        set s [worst_slack [get_timing_paths -delay_type max -from $arb_regs]]
+        if {$s ne "" && ($slack_arb eq "" || $s < $slack_arb)} { set slack_arb $s }
+    }
     redirect "$REPORTS_DIR/9_arb_timing.rpt" { report_timing -delay_type max -through $arb_pins -input_pins -nets }
 }
 
-if {$area_chip eq "" || $n_arb == 0 || $slack_arb eq ""} {
+if {$area_chip eq "" || $n_arb != $N_PORTS + 1 || $slack_arb eq ""} {
     puts "ERROR: resultado incompleto: chip=$area_chip arbs=$n_arb slack_arb=$slack_arb"
     exit 1
 }

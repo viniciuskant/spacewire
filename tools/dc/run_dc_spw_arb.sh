@@ -46,7 +46,7 @@ for n in ${SPW_N}; do
         fi
 
         ( cd "$W/dc/.tmp" && RTL_DIR="$W/rtl" DC_DIR="$W/dc" ARB_NAME="$arb" \
-              dcnxt_shell -topo -f "${PROJECT_ROOT}/tools/dc/scripts_arb/spw_arb.tcl" > syn.log 2>&1 )
+              dcnxt_shell -topo -f "${PROJECT_ROOT}/tools/dc/scripts_arb/spw_arb.tcl" < /dev/null > syn.log 2>&1 )
         if ! grep -q "^${n},${arb}," "$RESULTS"; then
             echo "${n},${arb},falhou,,,,,," >> "$RESULTS"
             echo "   falhou: veja $W/dc/.tmp/syn.log"
