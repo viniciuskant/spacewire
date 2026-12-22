@@ -1,13 +1,13 @@
 `timescale 1ns/1ps
 
-// equivalência ciclo a ciclo: sw_out_arb x variantes do grupo 1 (mask, dbl, rot, sub)
+// equivalência ciclo a ciclo: sw_out_arb x sw_out_arb_mask
 module tb_sw_out_arb_eq;
 
     localparam int N_LANES  = 6;
-    localparam int N_VAR    = 4;
+    localparam int N_VAR    = 1;
     localparam int N_CYCLES = 200000;               // ciclos comparados por N
     localparam int N_LIST [0:N_LANES-1] = '{2, 4, 8, 16, 31, 32};
-    localparam string VAR_NAME [0:N_VAR-1] = '{"sw_out_arb_mask", "sw_out_arb_dbl", "sw_out_arb_rot", "sw_out_arb_sub"};
+    localparam string VAR_NAME [0:N_VAR-1] = '{"sw_out_arb_mask"};
 
     logic clk;
     int   n_pass = 0;
@@ -29,7 +29,7 @@ module tb_sw_out_arb_eq;
         end
     endtask
 
-    // O sw_out_arb e as variantes por N, com as mesmas entradas
+    // O sw_out_arb e o sw_out_arb_mask por N, com as mesmas entradas
     for (genvar g = 0; g < N_LANES; g++) begin : g_n
         localparam int N  = N_LIST[g];
         localparam int PW = $clog2(N + 1);
@@ -54,24 +54,6 @@ module tb_sw_out_arb_eq;
             .clk(clk), .rst_n(rst_n),
             .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
             .gnt_o(gnt_v[0]), .busy_o(busy_v[0]), .owner_o(owner_v[0])
-        );
-
-        sw_out_arb_dbl #(.N_PORTS(N)) dut_dbl (
-            .clk(clk), .rst_n(rst_n),
-            .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
-            .gnt_o(gnt_v[1]), .busy_o(busy_v[1]), .owner_o(owner_v[1])
-        );
-
-        sw_out_arb_rot #(.N_PORTS(N)) dut_rot (
-            .clk(clk), .rst_n(rst_n),
-            .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
-            .gnt_o(gnt_v[2]), .busy_o(busy_v[2]), .owner_o(owner_v[2])
-        );
-
-        sw_out_arb_sub #(.N_PORTS(N)) dut_sub (
-            .clk(clk), .rst_n(rst_n),
-            .req_i(req), .wr_en_i(wr_en), .wr_marker_i(marker),
-            .gnt_o(gnt_v[3]), .busy_o(busy_v[3]), .owner_o(owner_v[3])
         );
 
         int   mode;                                 // padrão de pedidos (0--6)

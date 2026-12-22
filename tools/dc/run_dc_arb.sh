@@ -9,7 +9,7 @@ if [ -z "${PROJECT_ROOT:-}" ]; then
     exit 1
 fi
 
-export ARB_MODS="${ARB_MODS:-sw_out_arb sw_out_arb_mask sw_out_arb_dbl sw_out_arb_rot sw_out_arb_sub}"
+export ARB_MODS="${ARB_MODS:-sw_out_arb sw_out_arb_mask}"
 export ARB_N="${ARB_N:-4 8 16 32}"
 export ARB_RUN_DIR="${DC_DIR}/runs/arb_$(date +%Y%m%d_%H%M%S)"
 DC_SHELL="${DC_SHELL:-dc_shell}"
