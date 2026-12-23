@@ -2,7 +2,6 @@ import sys
 import os
 import re
 import glob
-import subprocess
 from collections import defaultdict
 
 import pandas as pd
@@ -18,7 +17,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BASE_PATH = f"{os.getenv('DC_DIR')}/current_run_spw/"
-OUTPUT_DIR="./results/area"
+OUTPUT_DIR = "./results/area"
 THRESHOLD_PCT = 0.1
 
 PLOT_DPI = 150
@@ -26,6 +25,8 @@ FIG_W = 14.0
 FIG_H = 14.0
 
 OUTPUT_CSV = "spw_area_summary_spw.csv"
+
+AREA_REPORT = "3_inc_compile_area_full.rpt"
 
 INSTANCE_GROUPS = {
     "g_codec": "CODEC",
@@ -41,16 +42,16 @@ INSTANCE_GROUPS = {
 }
 
 PATTERNS = [
-    (re.compile(r"^(g_codec\[\d+\]\.u_codec)(?:[/\.]|$)"), "g_codec"),
-    (re.compile(r"^(g_port\[\d+\]\.u_arb)(?:[/\.]|$)"), "g_port_arb"),
-    (re.compile(r"^(g_port\[\d+\]\.u_in)(?:[/\.]|$)"), "g_port_in"),
-    (re.compile(r"^(u_lookup)(?:[/\.]|$)"), "u_lookup"),
-    (re.compile(r"^(u_mem)(?:[/\.]|$)"), "u_mem"),
-    (re.compile(r"^(u_port0)(?:[/\.]|$)"), "u_port0"),
-    (re.compile(r"^(u_rst_sys)(?:[/\.]|$)"), "u_rst_sys"),
-    (re.compile(r"^(u_rst_tx)(?:[/\.]|$)"), "u_rst_tx"),
-    (re.compile(r"^(u_tc)(?:[/\.]|$)"), "u_tc"),
-    (re.compile(r"^(u_xbar)(?:[/\.]|$)"), "u_xbar"),
+    (re.compile(r"^g_codec\[\d+\]\.u_codec$"), "g_codec"),
+    (re.compile(r"^g_port\[\d+\]\.u_arb$"),    "g_port_arb"),
+    (re.compile(r"^g_port\[\d+\]\.u_in$"),     "g_port_in"),
+    (re.compile(r"^u_lookup$"),                "u_lookup"),
+    (re.compile(r"^u_mem$"),                   "u_mem"),
+    (re.compile(r"^u_port0$"),                 "u_port0"),
+    (re.compile(r"^u_rst_sys$"),               "u_rst_sys"),
+    (re.compile(r"^u_rst_tx$"),                "u_rst_tx"),
+    (re.compile(r"^u_tc$"),                    "u_tc"),
+    (re.compile(r"^u_xbar$"),                  "u_xbar"),
 ]
 
 TOP_PATTERN = re.compile(r"^sw_top_N_PORTS\d+$")
@@ -90,11 +91,9 @@ def parse_and_group(filepath):
             total_found = True
             continue
         for pattern, group in PATTERNS:
-            m = pattern.match(name)
-            if m:
-                inst = m.group(1)
-                instances[inst] += area
-                labels[inst] = group
+            if pattern.fullmatch(name):
+                instances[name] += area
+                labels[name] = group
                 break
 
     grouped = defaultdict(float)
@@ -110,28 +109,34 @@ def parse_and_group(filepath):
     return result
 
 
-# Descoberta, seleção do mais recente
-def discover_by_n(base):
-    folders = sorted(glob.glob(os.path.join(base, "N_PORTS_*")))
+# Descoberta
+def discover_by_variant(base):
+    folders = sorted(glob.glob(os.path.join(base, "N_PORTS_*", "*")))
     if not folders:
-        raise SystemExit(f"Nenhuma pasta N_PORTS_* em: {base}")
+        raise SystemExit(
+            f"Nenhuma pasta N_PORTS_*/mb* em: {base}\n"
+            f"(verifique se RUN_DIR usa estrutura N_PORTS_X/mbY)"
+        )
 
-    candidates = {}
+    by_variant = defaultdict(dict)
     for folder in folders:
-        m = re.search(r"N_PORTS_(\d+)", os.path.basename(folder))
-        if not m:
+        variant = os.path.basename(folder)
+        if not (variant.startswith("mb") or variant == "nocg"):
             continue
-        n = int(m.group(1))
-        report = os.path.join(folder, "reports", "3_inc_compile_area_hierarchy.rpt")
+        m_n = re.search(r"N_PORTS_(\d+)", folder)
+        if not m_n:
+            continue
+        n = int(m_n.group(1))
+        report = os.path.join(folder, "reports", AREA_REPORT)
         if not os.path.isfile(report):
-            print(f"[skip] relatório ausente: {report}")
+            print(f"[skip] {variant} N={n}: relatório ausente: {report}")
             continue
-        candidates[n] = report
+        by_variant[variant][n] = report
 
-    if not candidates:
+    if not by_variant:
         raise SystemExit("Nenhum relatório válido encontrado.")
 
-    return candidates
+    return dict(by_variant)
 
 def load_data(selected):
     data_by_n = {}
@@ -207,7 +212,7 @@ def _draw_treemap(ax, data, total, n_label):
         squarify.normalize_sizes(areas, 100.0, 100.0),
         0.0, 0.0, 100.0, 100.0,
     )
-    
+
     flipped = [
         {"x": r["x"], "y": 100.0 - r["y"] - r["dy"], "dx": r["dx"], "dy": r["dy"]}
         for r in rects
@@ -232,16 +237,18 @@ def _draw_treemap(ax, data, total, n_label):
     )
 
 
-def plot_each_n(base, data_by_n):
+def plot_each_n(base, data_by_n, variant=""):
     for n in sorted(data_by_n):
         data = data_by_n[n]
         total = data.get("TOTAL", 0.0)
         if total <= 0:
             total = sum(a for k, a in data.items() if k != "TOTAL")
-            print(f"[warn] N_PORTS={n}: TOTAL inválido, usando soma = {total:.2f}")
+            print(f"[warn] {variant} N_PORTS={n}: TOTAL inválido, usando soma = {total:.2f}")
+
+        label = f"{variant} | N_PORTS = {n}" if variant else f"N_PORTS = {n}"
 
         fig, ax = plt.subplots(figsize=(FIG_W, FIG_H))
-        _draw_treemap(ax, data, total, n)
+        _draw_treemap(ax, data, total, label)
         plt.tight_layout()
 
         out = os.path.join(base, f"spw_area_N{n}.png")
@@ -249,18 +256,44 @@ def plot_each_n(base, data_by_n):
         plt.close(fig)
         print(f"[ok] Figura: {out}")
 
+
 def main():
     global THRESHOLD_PCT
-    base = BASE_PATH 
-    selected = discover_by_n(base)
+    base = BASE_PATH
+    by_variant = discover_by_variant(base)
 
-    # selected = select_reports(candidates)
-    data_by_n = load_data(selected)
+    print(f"\n=== Variantes encontradas: {', '.join(sorted(by_variant))} ===")
+    for v in sorted(by_variant):
+        print(f"  {v}: N_PORTS = {sorted(by_variant[v])}")
 
-    modules = print_summary(data_by_n)
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    save_csv(OUTPUT_DIR, data_by_n, modules)
-    plot_each_n(OUTPUT_DIR, data_by_n)
+    cross_variant = {}  # {variant: {n: total_area}}
+
+    for variant in sorted(by_variant):
+        selected = by_variant[variant]
+        out_dir = os.path.join(OUTPUT_DIR, variant)
+        os.makedirs(out_dir, exist_ok=True)
+
+        print(f"\n{'='*70}\n  Variante: {variant}   →   {out_dir}\n{'='*70}")
+
+        data_by_n = load_data(selected)
+        modules = print_summary(data_by_n)
+        save_csv(out_dir, data_by_n, modules)
+        plot_each_n(out_dir, data_by_n, variant=variant)
+
+        cross_variant[variant] = {
+            n: data_by_n[n].get("TOTAL", 0.0) for n in data_by_n
+        }
+
+    # Resumo cruzado: área TOTAL por N_PORTS em cada variante
+    print("\n=== Cross-variant: Área TOTAL por N_PORTS (µm²) ===\n")
+    all_ns = sorted(set().union(*(set(d) for d in cross_variant.values())))
+    header = f"{'N_PORTS':<10}" + "".join(f"{v:<14}" for v in sorted(cross_variant))
+    print(header)
+    for n in all_ns:
+        row = f"{n:<10}"
+        for v in sorted(cross_variant):
+            row += f"{cross_variant[v].get(n, 0.0):<14.2f}"
+        print(row)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,10 @@ FIG_W = 14.0
 FIG_H = 14.0
 
 OUTPUT_CSV = "spw_power_summary.csv"
+OUTPUT_LOG = "spw_power_log_spw.txt"
+
+AREA_DEPTH = 3
+
 
 INSTANCE_GROUPS = {
     "g_codec": "CODEC",
@@ -160,29 +164,90 @@ def parse_and_group(filepath):
 
     return result, unit
 
+def _ratio(values):
+    low, high = min(values), max(values)
+    if low > 0:
+        return f"{high / low:.2f}x"
+    return "inf" if high > 0 else "-"
 
-def discover_by_n(base):
-    folders = sorted(glob.glob(os.path.join(base, "N_PORTS_*")))
-    if not folders:
-        raise SystemExit(f"Nenhuma pasta N_PORTS_* em: {base}")
+def print_power_balance(n, filepath, base):
+    powers, top_children, unit = parse_power_report(filepath)
+    if not powers:
+        print(f"[warn] N_PORTS={n}: nenhuma linha de potência lida em {filepath}")
+        return
 
-    candidates = {}
-    for folder in folders:
-        m = re.search(r"N_PORTS_(\d+)", os.path.basename(folder))
-        if not m:
+    out = os.path.join(base, OUTPUT_LOG)
+
+    # Agrupa instâncias indexadas: g_port[1].u_arb, g_port[2].u_arb, ... -> g_port[*].u_arb
+    groups = defaultdict(list)
+    for path, power in powers.items():
+        if not path or path.count("/") >= AREA_DEPTH or "clk_gate" in path:
             continue
-        n = int(m.group(1))
+        idx = [int(i) for i in re.findall(r"\[(\d+)\]", path)]
+        if idx:
+            groups[re.sub(r"\[\d+\]", "[*]", path)].append((idx, power))
+
+    with open(out, "a", encoding="utf-8") as f:
+        f.write(f"\n=== Balanceamento de potência | N_PORTS={n} | "
+                f"Total ({unit}) ===\n")
+
+        for key in sorted(groups):
+            insts = sorted(groups[key], key=lambda x: x[0])
+            if len(insts) < 2:
+                continue
+
+            group_total = sum(p for _, p in insts)
+            mean = group_total / len(insts)
+
+            f.write(f"\n{key}\n")
+            f.write(f"  {'inst':<8}{'Total':>12}{'% grupo':>10}{'vs média':>10}\n")
+
+            for idx, p in insts:
+                label = ",".join(f"[{i}]" for i in idx)
+                share = 100.0 * p / group_total if group_total else 0.0
+                dev = 100.0 * (p / mean - 1.0) if mean else 0.0
+
+                f.write(f"  {label:<8}{p:>12.4g}"
+                        f"{share:>9.1f}%{dev:>+9.1f}%\n")
+
+            f.write(f"  soma Total = {group_total:.4g} | max/min: "
+                    f"Total {_ratio([p for _, p in insts])}\n")
+                  
+def log_power(selected, base):
+    for n in sorted(selected):
+        report = selected[n]
+        if not os.path.isfile(report):
+            print(f"[skip] N_PORTS={n}: relatório de potência ausente: {report}")
+            continue
+        print_power_balance(n, report, base)
+
+def discover_by_variant(base):
+    folders = sorted(glob.glob(os.path.join(base, "N_PORTS_*", "*")))
+    if not folders:
+        raise SystemExit(
+            f"Nenhuma pasta N_PORTS_*/mb* em: {base}\n"
+            f"(verifique se RUN_DIR usa estrutura N_PORTS_X/mbY)"
+        )
+
+    by_variant = defaultdict(dict)
+    for folder in folders:
+        variant = os.path.basename(folder)
+        if not (variant.startswith("mb") or variant == "nocg"):
+            continue
+        m_n = re.search(r"N_PORTS_(\d+)", folder)
+        if not m_n:
+            continue
+        n = int(m_n.group(1))
         report = os.path.join(folder, "reports", "3_inc_compile_power_full.rpt")
         if not os.path.isfile(report):
-            print(f"[skip] relatório ausente: {report}")
+            print(f"[skip] {variant} N={n}: relatório ausente: {report}")
             continue
-        candidates[n] = report
+        by_variant[variant][n] = report 
 
-    if not candidates:
+    if not by_variant:
         raise SystemExit("Nenhum relatório válido encontrado.")
 
-    return candidates
-
+    return dict(by_variant)
 
 def load_data(selected):
     data_by_n = {}
@@ -321,7 +386,7 @@ def _draw_treemap(ax, data, total, n_label, unit):
     )
 
 
-def plot_each_n(base, data_by_n, unit):
+def plot_each_n(base, data_by_n, unit, variant=""):
     for n in sorted(data_by_n):
         data = data_by_n[n]
         total = data.get("TOTAL", 0.0)
@@ -330,12 +395,15 @@ def plot_each_n(base, data_by_n, unit):
                 p for k, p in data.items()
                 if k not in ("TOTAL", "_UNMAPPED_OTHERS_") and isinstance(p, (int, float))
             )
-            print(f"[warn] N_PORTS={n}: TOTAL inválido, usando soma = {total:.4f}")
+            print(f"[warn] {variant} N_PORTS={n}: TOTAL inválido, usando soma = {total:.4f}")
+
+        label = f"{variant} | N_PORTS = {n}" if variant else f"N_PORTS = {n}"
 
         fig, ax = plt.subplots(figsize=(FIG_W, FIG_H))
-        _draw_treemap(ax, data, total, n, unit)
+        _draw_treemap(ax, data, total, label, unit)
         plt.tight_layout()
 
+        # filename sem variante: a subpasta já identifica; o título mostra a variante
         out = os.path.join(base, f"spw_power_N{n}.png")
         plt.savefig(out, dpi=PLOT_DPI, bbox_inches="tight")
         plt.close(fig)
@@ -344,13 +412,41 @@ def plot_each_n(base, data_by_n, unit):
 
 def main():
     base = BASE_PATH
-    selected = discover_by_n(base)
-    data_by_n, unit = load_data(selected)
+    by_variant = discover_by_variant(base)
 
-    modules = print_summary(data_by_n, unit)
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    save_csv(OUTPUT_DIR, data_by_n, modules)
-    plot_each_n(OUTPUT_DIR, data_by_n, unit)
+    print(f"\n=== Variantes encontradas: {', '.join(sorted(by_variant))} ===")
+    for v in sorted(by_variant):
+        print(f"  {v}: N_PORTS = {sorted(by_variant[v])}")
+
+    cross_variant = {}  # {variant: {n: total_power}}
+
+    for variant in sorted(by_variant):
+        selected = by_variant[variant]
+        out_dir = os.path.join(OUTPUT_DIR, variant)
+        os.makedirs(out_dir, exist_ok=True)
+
+        print(f"\n{'='*70}\n  Variante: {variant}   →   {out_dir}\n{'='*70}")
+
+        data_by_n, unit = load_data(selected)
+        modules = print_summary(data_by_n, unit)
+        save_csv(out_dir, data_by_n, modules)
+        plot_each_n(out_dir, data_by_n, unit, variant=variant)
+        log_power(selected, out_dir)
+
+        cross_variant[variant] = {
+            n: data_by_n[n].get("TOTAL", 0.0) for n in data_by_n
+        }
+
+    # Resumo cruzado: potência total por N_PORTS em cada variante
+    print("\n=== Cross-variant: Potência TOTAL por N_PORTS (mW) ===\n")
+    all_ns = sorted(set().union(*(set(d) for d in cross_variant.values())))
+    header = f"{'N_PORTS':<10}" + "".join(f"{v:<14}" for v in sorted(cross_variant))
+    print(header)
+    for n in all_ns:
+        row = f"{n:<10}"
+        for v in sorted(cross_variant):
+            row += f"{cross_variant[v].get(n, 0.0):<14.4f}"
+        print(row)
 
 
 if __name__ == "__main__":
