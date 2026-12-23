@@ -4,6 +4,8 @@ set PDK_CONFIG $::env(PDK_CONFIG)
 
 remove_design -all
 
+saif_map -start
+
 source "${SCRIPTS_DIR}/dc_setup.tcl"
 
 # Executa os scripts
@@ -27,4 +29,6 @@ source "${SCRIPTS_DIR}/compile.tcl"
 
 set_svf -off
 
-# exit
+exit
+exit
+exit
