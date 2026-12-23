@@ -14,6 +14,8 @@ set VCS_DIR $::env(VCS_DIR)
 
 set N_PORTS $::env(N_PORTS)
 set MIN_BITWIDTH $::env(MIN_BITWIDTH)
+set NUM_STAGES $::env(NUM_STAGES)
+set SG_BITWIDTH $env(SG_BITWIDTH)
 
 set PDK_MACRO $::env(PDK_MACRO)
 
