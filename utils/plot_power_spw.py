@@ -40,19 +40,21 @@ INSTANCE_GROUPS = {
     "u_rst_tx": "TX Reset",
     "u_tc": "Tick Counter",
     "u_xbar": "Crossbar",
+    "clock_tree_est": "Clock Tree (CTS est.)",
 }
 
 PATTERNS = [
-    (re.compile(r"^(g_codec\[\d+\][\./]u_codec)$"), "g_codec"),
-    (re.compile(r"^(g_port\[\d+\][\./]u_arb)$"), "g_port_arb"),
-    (re.compile(r"^(g_port\[\d+\][\./]u_in)$"), "g_port_in"),
-    (re.compile(r"^(u_lookup)$"), "u_lookup"),
-    (re.compile(r"^(u_mem)$"), "u_mem"),
-    (re.compile(r"^(u_port0)$"), "u_port0"),
-    (re.compile(r"^(u_rst_sys)$"), "u_rst_sys"),
-    (re.compile(r"^(u_rst_tx)$"), "u_rst_tx"),
-    (re.compile(r"^(u_tc)$"), "u_tc"),
-    (re.compile(r"^(u_xbar)$"), "u_xbar"),
+    (re.compile(r"^\s*(g_codec\[\d+\][\./]u_codec)\b"), "g_codec"),
+    (re.compile(r"^\s*(g_port\[\d+\][\./]u_arb)\b"),    "g_port_arb"),
+    (re.compile(r"^\s*(g_port\[\d+\][\./]u_in)\b"),     "g_port_in"),
+    (re.compile(r"^\s*(u_lookup)\b"),                   "u_lookup"),
+    (re.compile(r"^\s*(u_mem)\b"),                      "u_mem"),
+    (re.compile(r"^\s*(u_port0)\b"),                    "u_port0"),
+    (re.compile(r"^\s*(u_rst_sys)\b"),                  "u_rst_sys"),
+    (re.compile(r"^\s*(u_rst_tx)\b"),                   "u_rst_tx"),
+    (re.compile(r"^\s*(u_tc)\b"),                       "u_tc"),
+    (re.compile(r"^\s*(u_xbar)\b"),                     "u_xbar"),
+    (re.compile(r"^\s*(CLOCK_TREE_EST)\b"),      "clock_tree_est")
 ]
 
 TOP_PATTERN = re.compile(r"^sw_top_N_PORTS\d+$")
