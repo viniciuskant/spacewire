@@ -17,34 +17,51 @@ module sw_out_arb #(
 
     // regs
     logic          busy_q;
-    logic [PW-1:0] owner_q;  // dono (0--N)/ só vale com busy_q
-    logic [PW-1:0] last_q;   // último atendido (0--N)
+    logic [PW-1:0] last_q;   // último atendido (0--N)/ com busy_q é o próprio dono
 
-    // round-robin
-    logic [PW-1:0] winner;   // primeiro pedido depois de last_q
-    logic          found;
-    logic [PW-1:0] idx_p;    // porta olhada (0--N)
+    // last_q decodificado, usado na máscara e no gnt_o
+    logic [N_PORTS:0] last_hot;
 
-    always_comb begin
-        winner = '0;
-        found  = 1'b0;
-        idx_p  = '0;
-        for (int k = 1; k <= N_PORTS + 1; k++) begin
-            // dá a volta (0..N), N+1 entradas
-            idx_p = PW'(unsigned'((int'(last_q) + k) % (N_PORTS + 1)));
-            if (!found && req_i[idx_p]) begin
-                winner = idx_p;
-                found  = 1'b1;
-            end
-        end
-    end
-
-    // concessão
     always_comb begin
         for (int i = 0; i <= N_PORTS; i++) begin
-            gnt_o[i] = busy_q && (owner_q == PW'(unsigned'(i)));
+            last_hot[i] = (last_q == PW'(unsigned'(i)));
         end
     end
+
+    // round-robin: quem vem depois de last_q tem preferência; sem ninguém ali, dá a volta
+    logic [N_PORTS:0] mask;    // bit i = 1 se i > last_q
+    logic             passed;  // last_q está abaixo do índice olhado = 1
+    logic [N_PORTS:0] req_m;   // pedidos depois de last_q
+    logic [PW-1:0]    win_m;   // menor índice de req_m
+    logic [PW-1:0]    win_a;   // menor índice de req_i
+    logic [PW-1:0]    winner;  // primeiro pedido depois de last_q
+
+    always_comb begin
+        passed = 1'b0;
+        for (int i = 0; i <= N_PORTS; i++) begin
+            mask[i] = passed;
+            passed  = passed | last_hot[i];
+        end
+    end
+
+    assign req_m = req_i & mask;
+
+    // codificadores de prioridade: de cima para baixo, o menor índice fica por último e vence
+    always_comb begin
+        win_m = '0;
+        win_a = '0;
+        for (int i = N_PORTS; i >= 0; i--) begin
+            if (req_m[i]) win_m = PW'(unsigned'(i));
+            if (req_i[i]) win_a = PW'(unsigned'(i));
+        end
+    end
+
+    assign winner = (|req_m) ? win_m : win_a;
+
+    // concessão: last_q não muda com a saída ocupada, então não precisa de registrador de dono
+    assign gnt_o   = last_hot & {(N_PORTS+1){busy_q}};
+    assign busy_o  = busy_q;
+    assign owner_o = last_q & {PW{busy_q}};
 
     // soltar
     logic owner_req;   // dono ainda pede = 1
@@ -55,22 +72,14 @@ module sw_out_arb #(
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            busy_q  <= 1'b0;
-            owner_q <= '0;
-            last_q  <= PW'(N_PORTS);   // 1a busca começa na porta 0
+            busy_q <= 1'b0;
+            last_q <= PW'(N_PORTS);   // 1a busca começa na porta 0
         end else if (busy_q) begin
-            if (release_w) begin
-                busy_q  <= 1'b0;
-                owner_q <= '0;
-            end
-        end else if (found) begin  // escolher
-            busy_q  <= 1'b1;
-            owner_q <= winner;
-            last_q  <= winner;
+            if (release_w) busy_q <= 1'b0;
+        end else if (|req_i) begin    // escolher
+            busy_q <= 1'b1;
+            last_q <= winner;
         end
     end
-
-    assign busy_o  = busy_q;
-    assign owner_o = owner_q;
 
 endmodule
