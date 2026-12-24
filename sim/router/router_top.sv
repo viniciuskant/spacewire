@@ -41,7 +41,10 @@ module router_top;
     .i_D (d_in),
     .i_S (s_in),
     .o_D (d_out),
-    .o_S (s_out)
+    .o_S (s_out),
+    
+    .i_test_mode(1'b0),
+    .i_test_clk(1'b0)
   );
 
   // one D/S interface per port, collected in vifs[] for the env

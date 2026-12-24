@@ -10,6 +10,10 @@ module codec #(
     input  logic        i_sys_rstn,        // global reset, synchronized to clk_sys
     input  logic        i_tx_rstn,         // global reset, synchronized to clk_tx
 
+    // ---------------- DFT ----------------
+    input  logic        i_test_mode,       // 1 during scan test, static
+    input  logic        i_test_clk,        // tester-controlled clock
+
     // ---------------- SpaceWire line ----------------
     input  logic        i_D, i_S,      // from the input pads (async)
     output logic        o_D, o_S,     // to the output pads (TX domain flops)
@@ -131,6 +135,8 @@ module codec #(
         .i_sys_rstn(i_sys_rstn),
         .i_rx_enable(fsm_rx_enable),
         .i_link_run(fsm_link_run),
+        .i_test_mode(i_test_mode),
+        .i_test_clk(i_test_clk),
         .i_D(i_D),
         .i_S(i_S),
         .i_fifo_full(rxbuf_full),

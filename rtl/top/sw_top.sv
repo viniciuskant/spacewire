@@ -18,7 +18,11 @@ module sw_top #(
     input  logic [N_PORTS:1] i_D,
     input  logic [N_PORTS:1] i_S,
     output logic [N_PORTS:1] o_D,
-    output logic [N_PORTS:1] o_S
+    output logic [N_PORTS:1] o_S,
+
+    // DFT
+    input  logic i_test_mode,
+    input  logic i_test_clk
 );
 
     import spw_pkg::*;
@@ -172,11 +176,13 @@ module sw_top #(
     reset_sync u_rst_sys (
         .i_clk(clk_sys),
         .i_rstn(rstn),
+        .i_test_mode(i_test_mode),
         .o_rstn(sys_rstn)
     );
     reset_sync u_rst_tx (
         .i_clk(clk_tx),
         .i_rstn(rstn),
+        .i_test_mode(i_test_mode),
         .o_rstn(tx_rstn)
     );
 
@@ -371,6 +377,9 @@ module sw_top #(
             .i_tx_clk(clk_tx),
             .i_sys_rstn(sys_rstn),
             .i_tx_rstn(tx_rstn),
+
+            .i_test_mode(i_test_mode),
+            .i_test_clk(i_test_clk),
 
             .i_D(i_D[p]),
             .i_S(i_S[p]),

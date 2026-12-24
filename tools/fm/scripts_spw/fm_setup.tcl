@@ -3,7 +3,8 @@ set FM_DIR $FM_DIR
 set PDK_MACRO $PDK_MACRO
 
 ########## design setting ##########
-set N_PORTS 32
+set N_PORTS 4
+set VARIANT "mb4_s2_sg3_dft_none"
 
 ########## design name ##########
 set DESIGN sw_top

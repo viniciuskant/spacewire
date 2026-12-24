@@ -12,10 +12,12 @@ set FC_DIR $::env(FC_DIR)
 set FM_DIR $::env(FM_DIR)
 set VCS_DIR $::env(VCS_DIR)
 
+set DFT $::env(DFT)
 set N_PORTS $::env(N_PORTS)
 set MIN_BITWIDTH $::env(MIN_BITWIDTH)
 set NUM_STAGES $::env(NUM_STAGES)
-set SG_BITWIDTH $env(SG_BITWIDTH)
+set SG_BITWIDTH $::env(SG_BITWIDTH)
+set N_CHAINS $::env(N_CHAINS)
 
 set PDK_MACRO $::env(PDK_MACRO)
 

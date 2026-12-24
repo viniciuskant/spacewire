@@ -39,6 +39,9 @@ module codec_top;
     .o_D (sif.dout),
     .o_S (sif.sout),
 
+    .i_test_mode(1'b0),
+    .i_test_clk(1'b0),
+
     .i_tx_wr (hif.i_tx_wr),
     .i_tx_wdata (hif.i_tx_wdata),
     .o_tx_full (hif.o_tx_full),

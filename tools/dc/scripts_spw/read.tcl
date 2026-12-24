@@ -1,3 +1,5 @@
+set DESIGN_TOP ${DESIGN}_N_PORTS${N_PORTS}
+
 # read in design
 # do not put testbench in the list below
 set_app_var hdlin_enable_hier_map true
@@ -29,7 +31,7 @@ elaborate $DESIGN -parameters "N_PORTS=$N_PORTS"
 
 
 # Select top module
-current_design $DESIGN
+current_design $DESIGN_TOP
 
 # Check hierarchy
 link

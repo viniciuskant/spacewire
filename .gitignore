@@ -85,6 +85,7 @@ tools/lc/build
 *.clf
 *.pvl
 *.sdf
+.nfs*
 *.wtdSet.script
 
 # Reports DC
@@ -94,7 +95,7 @@ timing.rpt
 area.rpt
 power.rpt
 qor.rpt
-
+synthesis_times.log
 
 # Reports FM
 FM_WORK/
@@ -112,4 +113,11 @@ env
 *.csv
 *.png
 
-utils/results/
+results/
+utils/results_*/
+
+#backups
+backups/
+
+
+sweep_overnight.out

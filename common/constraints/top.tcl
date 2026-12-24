@@ -1,4 +1,3 @@
-
 namespace eval spw_top {
 
     variable D_IN_PORTS i_D
@@ -10,6 +9,9 @@ namespace eval spw_top {
     variable CLK_SYS_PORT clk_sys
     variable CLK_TX_PORT clk_tx
     variable RST_PORT rstn
+
+    variable TEST_MODE_PORT i_test_mode
+    variable TEST_CLK_PORT  i_test_clk
 
     # codec instances directly under the top, ordered by port number
     proc codec_insts {} {
@@ -29,6 +31,7 @@ namespace eval spw_top {
         variable D_OUT_PORTS; variable S_OUT_PORTS;
         variable CLK_SYS_PORT; variable CLK_TX_PORT;
         variable RST_PORT;
+        variable TEST_MODE_PORT; variable TEST_CLK_PORT;
         global spw_clocks::T_SYS_CLK
         global spw_clocks::T_TX_CLK
         global spw_clocks::T_RX_CLK
@@ -39,12 +42,29 @@ namespace eval spw_top {
         cdc::rstsync u_rst_sys $T_SYS_CLK
         cdc::rstsync u_rst_tx $T_TX_CLK
 
+        # test_mode=0 case analysis (mux selects functional clock).
+        create_clock -name test_clk -period 100 [get_ports $TEST_CLK_PORT]
+
         foreach entry [codec_insts] {
             lassign $entry i codec
             spw_codec::constraints $codec clk_sys clk_tx ${D_IN_PORTS}\[$i\] ${S_IN_PORTS}\[$i\] ${D_OUT_PORTS}\[$i\] ${S_OUT_PORTS}\[$i\]
         }
 
-        set NOT_SYS [get_ports [list $CLK_SYS_PORT $CLK_TX_PORT ${D_IN_PORTS}* ${D_OUT_PORTS}* ${S_IN_PORTS}* ${S_OUT_PORTS}*]]
+        # Functional and test clocks are physically exclusive (clock mux).
+        set rx_clks [get_clocks -quiet -filter "name =~ *rx_clk*"]
+        if {[sizeof_collection $rx_clks] > 0} {
+            set_clock_groups -physically_exclusive \
+                -group [get_clocks test_clk] \
+                -group $rx_clks
+        }
+
+        # test_clk é assíncrono com clk_sys e clk_tx (domínios diferentes, cruzados por CDC)
+        set_clock_groups -asynchronous \
+            -group [get_clocks test_clk] \
+            -group [get_clocks {clk_sys clk_tx}]
+
+        set NOT_SYS [get_ports [list $CLK_SYS_PORT $CLK_TX_PORT $TEST_MODE_PORT $TEST_CLK_PORT ${D_IN_PORTS}* ${D_OUT_PORTS}* ${S_IN_PORTS}* ${S_OUT_PORTS}*]]
+
         set SYS_IN [remove_from_collection [all_inputs] $NOT_SYS]
         set SYS_OUT [remove_from_collection [all_outputs] $NOT_SYS]
 
@@ -72,4 +92,3 @@ namespace eval spw_top {
     }
 
 }
-

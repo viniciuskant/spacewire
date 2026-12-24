@@ -4,6 +4,10 @@ module rx(
     input i_rx_enable, // FSM signal
     input i_link_run, // if the links is in Run
 
+    // DFT
+    input i_test_mode,
+    input i_test_clk,
+
     // Data-Strobe inputs
     input i_D,
     input i_S,
@@ -37,11 +41,14 @@ module rx(
 // functional RX reset. Driven straight from a flop so it can't
 // glitch: it feeds async resets in the recovered clock domain.
 // Asserts with `i_sys_rstn`, releases one cycle after `i_rx_enable`.
-logic rx_rstn;
+logic rx_rstn_func;
 always_ff @(posedge i_sys_clk or negedge i_sys_rstn) begin
-    if (!i_sys_rstn) rx_rstn <= 0;
-    else rx_rstn <= i_rx_enable;
+    if (!i_sys_rstn) rx_rstn_func <= 1'b0;
+    else             rx_rstn_func <= i_rx_enable;
 end
+
+// test mode: reset controlled from the pin (through u_rst_sys bypass)
+wire rx_rstn = i_test_mode ? i_sys_rstn : rx_rstn_func;
 
 // ---- clock recovery and data capture ----
 
@@ -52,6 +59,8 @@ rx_ds_fe u_fe (
     .i_D(i_D),
     .i_S(i_S),
     .i_rx_rstn(rx_rstn),
+    .i_test_mode(i_test_mode),
+    .i_test_clk(i_test_clk),
     .o_rx_clk(rx_clk),
     .o_pair(dpair),
     .o_pair_valid(dpair_valid)

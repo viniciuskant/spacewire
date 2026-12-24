@@ -83,7 +83,8 @@ namespace eval spw_codec {
         # if the codec is the top level
         if {$codec eq ""} {
             # ports not timed against clk_sys
-            set NOT_SYS_IN [get_ports {i_sys_clk i_tx_clk i_tx_rstn i_D i_S i_run_div*}]
+            set NOT_SYS_IN [get_ports {i_sys_clk i_tx_clk i_tx_rstn i_D i_S i_run_div* i_test_mode i_test_clk}]
+
             set SYS_IN  [remove_from_collection [all_inputs]  $NOT_SYS_IN]
             set SYS_OUT [remove_from_collection [all_outputs] [get_ports [list $dout_port $sout_port]]]
 

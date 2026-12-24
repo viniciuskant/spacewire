@@ -35,7 +35,8 @@ set synopsys_auto_setup true
 set hdlin_unresolved_modules error
 
 
-set_svf "${DC_DIR}/current_run_spw/N_PORTS_${N_PORTS}/outputs/svf/${DESIGN}_netlist.svf"
+set_svf "${DC_DIR}/current_run_spw/N_PORTS_${N_PORTS}/${VARIANT}/outputs/svf/${DESIGN}_netlist.svf"
+
 
 set v_files {}
 lappend v_files "$RTL_DIR/spw_pkg.sv"
@@ -59,11 +60,11 @@ set_top r:/WORK/$DESIGN -parameter "N_PORTS=$N_PORTS"
 # get_designs r:/WORK/*
 
 
-get_designs -quiet r:/*sw_in_ctrl_N_PORTS8*
+get_designs -quiet r:/*sw_in_ctrl_N_PORTS*
 
 # exit
 
-read_verilog -container i -lib WORK "$DC_DIR/current_run_spw/N_PORTS_${N_PORTS}/outputs/netlist/${DESIGN}_netlist.v"
+read_verilog -container i -lib WORK "$DC_DIR/current_run_spw/N_PORTS_${N_PORTS}/${VARIANT}/outputs/netlist/${DESIGN}_netlist.v"
 
 set_top i:/WORK/$DESIGN_PORTS
 

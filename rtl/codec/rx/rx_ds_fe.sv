@@ -5,6 +5,8 @@ module rx_ds_fe (
     input i_D,
     input i_S,
     input i_rx_rstn,
+    input i_test_mode,    // 1 during scan test, static
+    input i_test_clk,     // tester-controlled clock
     output o_rx_clk,
     output logic [1:0] o_pair,
     output logic o_pair_valid
@@ -12,18 +14,28 @@ module rx_ds_fe (
 
 `ifdef SYNTHESIS
     wire ds_xor;
+    wire clk_mux;
+
     EO2JIX1 u_xor (
         .A (i_D),
         .B (i_S),
         .Q (ds_xor)
     );
 
+    // TODO VERIFICAR
+    MU2JIX1 u_clk_mux (
+        .IN0 (ds_xor),
+        .IN1 (i_test_clk),
+        .S   (i_test_mode),
+        .Q   (clk_mux)
+    );
+
     BUFJIX4 u_buf (
-        .A (ds_xor),
+        .A (clk_mux),
         .Q (o_rx_clk)
     );
 `else
-    assign o_rx_clk = i_D ^ i_S;
+    assign o_rx_clk = i_test_mode ? i_test_clk : (i_D ^ i_S);
 `endif
 
 
