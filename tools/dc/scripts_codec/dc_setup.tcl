@@ -34,7 +34,9 @@ set SNAPSHOT_DIR "$RUN_DIR/snapshots"
 set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
 
-set CURRENT_RUN "$DC_DIR/current_run_codec"
+set CURRENT_RUN_DIR  "$DC_DIR/current_run_codec/"
+set CURRENT_RUN      "$CURRENT_RUN_DIR/${VARIANT}"
+
 
 
 # Seleciona o setup correspondente ou aborta com erro
@@ -63,7 +65,7 @@ if {[file exists $RUN_DIR]} {
     error "RUN directory already exists: $RUN_DIR"
 }
 
-foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF] {
+foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF $CURRENT_RUN_DIR] {
     file mkdir $dir
     puts "Criado: $dir"
 }
