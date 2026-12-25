@@ -38,7 +38,6 @@ set CURRENT_RUN_DIR  "$DC_DIR/current_run_codec/"
 set CURRENT_RUN      "$CURRENT_RUN_DIR/${VARIANT}"
 
 
-
 # Seleciona o setup correspondente ou aborta com erro
 switch -exact $PDK_MACRO {
     "SAED90" {

@@ -20,7 +20,7 @@ namespace eval cdc {
         set ff [get_cells [list $inst/${FF1}* $inst/${FF2}*]]
         set_dont_retime $ff true
         set_register_merging $ff false
-        set_scan_element false $ff
+#        set_scan_element false $ff
     }
     # cell names matching pattern, in bit order
     proc _names {pattern} {
@@ -42,7 +42,7 @@ namespace eval cdc {
     proc _impl_gray {gray_regs ff1_regs ff2_regs} {
         set ff [get_cells [list $ff1_regs $ff2_regs]]
         set_dont_retime $ff true
-        set_scan_element false $ff
+#        set_scan_element false $ff
         set_dont_retime [get_cells $gray_regs] true
     }
 
@@ -102,7 +102,7 @@ namespace eval cdc {
         variable FF1; variable FF2;
         set ff [get_cells [list $inst/${FF1}* $inst/${FF2}*]]
         set_dont_retime $ff true
-        set_scan_element false $ff
+#        set_scan_element false $ff
         set_ungroup [get_cells $inst] false
     }
 

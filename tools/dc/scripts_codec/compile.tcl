@@ -31,6 +31,7 @@ if {$DFT} {
         create_port -direction out scan_out$i
     }
 
+
     set_scan_configuration -style multiplexed_flip_flop \
         -chain_count $N_CHAINS -clock_mixing mix_clocks
 
@@ -40,9 +41,9 @@ if {$DFT} {
         }
         set_dft_signal -view existing_dft -type Reset -port rstn -active_state 0
     } else {
-        set_dft_signal -view existing_dft -type ScanClock -port i_sys_clk  -timing {8 12}
-        set_dft_signal -view existing_dft -type ScanClock -port i_tx_clk   -timing {2 3}
-        set_dft_signal -view existing_dft -type ScanClock -port i_test_clk -timing {45 55}
+        foreach clk {i_sys_clk i_tx_clk i_test_clk} {
+            set_dft_signal -view existing_dft -type ScanClock -port $clk -timing {45 55}
+        }
         set_dft_signal -view existing_dft -type Reset -port i_sys_rstn -active_state 0
         set_dft_signal -view existing_dft -type Reset -port i_tx_rstn  -active_state 0
     }
@@ -114,7 +115,6 @@ if {$MIN_BITWIDTH > 0} {
             -num_stages $NUM_STAGES \
             -positive_edge_logic "integrated:$cg_cell"]
     }
-    set_dft_signal -view spec -type ScanEnable -usage clock_gating -port scan_en -active_state 1
     set_clock_gating_style {*}$cg_args
     set GATE_CLOCK_FLAG "-gate_clock"
     puts "INFO: clock gating ENABLED (MIN_BITWIDTH=$MIN_BITWIDTH, DFT=$DFT, cell=$cg_cell)"
@@ -153,9 +153,14 @@ write_qor_data -label compile -output "$RUN_DIR/qor_data"
 set_dont_touch [get_cells -hierarchical *rx_rstn_reg*]
 
 if {$DFT} {
+    identify_clock_gating
+
     create_test_protocol
+    write_test_protocol -output $REPORTS_DIR/DFT_protocol.spf
+
     dft_drc -verbose      > $REPORTS_DIR/DFT_drc_pre.rpt
     preview_dft -show all > $REPORTS_DIR/DFT_preview.rpt
+
     insert_dft
 }
 
@@ -167,17 +172,45 @@ report_power       -verbose       > $REPORTS_DIR/2_post_compile_power.rpt
 check_design                      > $REPORTS_DIR/2_post_compile_check_design.rpt
 
 # Opt
-compile_ultra -incremental -spg  -no_autoungroup
+compile_ultra -incremental -spg -no_autoungroup {*}$SCAN_FLAG {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG
 
 # DFT II
 if {$DFT} {
     dft_drc -coverage_estimate                     > $REPORTS_DIR/DFT_drc_post.rpt
+    dft_drc -verbose                               > $REPORTS_DIR/DFT_drc_post_verbose.rpt
     report_scan_path -view existing_dft -chain all > $REPORTS_DIR/DFT_scan_path.rpt
+
+    report_dft_signal -view existing_dft           > $REPORTS_DIR/DFT_signals.rpt
+    report_dft_signal -view spec                   > $REPORTS_DIR/DFT_signals_spec.rpt
+    report_clock_gating -ungated                   > $REPORTS_DIR/CG_report.rpt
 }
 
 if {$DFT} {
     set_case_analysis 0 [get_ports i_test_mode]
     set_case_analysis 0 [get_ports scan_en]
+}
+
+if {$DFT} {
+    redirect -file $REPORTS_DIR/DFT_test_ports.rpt {
+        foreach port {i_test_clk i_test_mode} {
+            set p [get_ports -quiet $port]
+            if {[sizeof_collection $p] == 0} {
+                puts "ERRO: porta $port nao existe no design"
+                continue
+            }
+
+            set ends [all_fanout -flat -endpoints_only -from $p]
+
+            puts "============================================================"
+            puts "Porta: $port"
+            puts "Endpoints no fanout: [sizeof_collection $ends]"
+            puts "============================================================"
+            foreach_in_collection e $ends {
+                puts "  [get_object_name $e]"
+            }
+            puts ""
+        }
+    }
 }
 
 write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"
@@ -196,7 +229,6 @@ analyze_datapath_extraction       > $REPORTS_DIR/3_inc_compile_datapath_extracti
 report_port                       > $REPORTS_DIR/3_inc_compile_port.rpt
 report_area -hierarchy            > $REPORTS_DIR/3_inc_compile_area_full.rpt
 report_power -hierarchy           > $REPORTS_DIR/3_inc_compile_power_full.rpt
-
 
 # Sync Report
 set ff1 [get_cells -quiet -hierarchical -filter "full_name =~ *u_2ff_*sync_ff1_reg*"]
