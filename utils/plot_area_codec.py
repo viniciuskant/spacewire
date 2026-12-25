@@ -16,7 +16,7 @@ load_dotenv()
 
 CODE_REPORT = f"{os.getenv('DC_DIR')}/current_run_codec/reports/3_inc_compile_area_hierarchy.rpt"
 
-OUTPUT_DIR = "./results/area"
+OUTPUT_DIR = "./results/area/codec"
 THRESHOLD_PCT = 0.1
 
 PLOT_DPI = 150

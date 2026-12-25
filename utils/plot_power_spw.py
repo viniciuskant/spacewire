@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BASE_PATH = f"{os.getenv('DC_DIR')}/current_run_spw/"
-OUTPUT_DIR = "./results/power"
+OUTPUT_DIR = "./results/power/spw"
 THRESHOLD_PCT = 0.1
 
 PLOT_DPI = 150

@@ -16,7 +16,7 @@ load_dotenv()
 
 CODE_REPORT = f"{os.getenv('DC_DIR')}/current_run_codec/reports/3_inc_compile_power_full.rpt"
 
-OUTPUT_DIR = "./results/power"
+OUTPUT_DIR = "./results/power/codec"
 THRESHOLD_PCT = 0.1
 
 PLOT_DPI = 150
@@ -34,6 +34,7 @@ PATTERNS = [
     (re.compile(r"^(u_fsm)$"),    "FSM"),
     (re.compile(r"^(u_rx)$"),     "RX"),
     (re.compile(r"^(u_tx)$"),     "TX"),
+    (re.compile(r"^\s*(CLOCK_TREE_EST)\b"), "Clock Tree (CTS est.)")
 ]
 
 # Aceita 'codec' ou 'codec_...' (caso o DC tenha parametrizado o nome do top, ex: codec_RX_AW6_TX_AW6)
