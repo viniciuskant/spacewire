@@ -118,6 +118,7 @@ utils/results_*/
 
 #backups
 backups/
-
+backup/
+results_qor/
 
 sweep_overnight.out
