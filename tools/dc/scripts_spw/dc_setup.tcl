@@ -12,8 +12,9 @@ set FC_DIR $::env(FC_DIR)
 set FM_DIR $::env(FM_DIR)
 set VCS_DIR $::env(VCS_DIR)
 
-set DFT $::env(DFT)
 set N_PORTS $::env(N_PORTS)
+
+set DFT $::env(DFT)
 set MIN_BITWIDTH $::env(MIN_BITWIDTH)
 set NUM_STAGES $::env(NUM_STAGES)
 set SG_BITWIDTH $::env(SG_BITWIDTH)
@@ -26,7 +27,6 @@ set RUN_NAME $::env(RUN_NAME)
 set RUN_DIR  "${DC_DIR}/runs/spw_N_PORTS_${N_PORTS}/${RUN_NAME}/${VARIANT}"
 
 set DESIGN sw_top
-
 
 set REPORTS_DIR  "$RUN_DIR/reports"
 set OUTPUTS_DIR  "$RUN_DIR/outputs"
@@ -57,7 +57,6 @@ switch -exact $PDK_MACRO {
         exit 1
     }
 }
-
 
 set_app_var compile_seqmap_propagate_high_effort false
 set_app_var enable_recovery_removal_arcs true

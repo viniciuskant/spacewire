@@ -154,7 +154,6 @@ set cts_cells [get_lib_cells -quiet {*/BUF* */INV* */CLKBUF* */CLKINV*}]
 # Warning: Use of set_power_prediction is not recommended. This feature will be obsolete in a future release. Check the man page for more information. (PWR-800)
 set_power_prediction true -ct_references $cts_cells
 
-
 set_dft_configuration -connect_clock_gating enable
 
 # FIRST SINTESYS

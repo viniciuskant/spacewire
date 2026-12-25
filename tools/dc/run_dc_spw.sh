@@ -1,6 +1,4 @@
 #!/bin/bash
-# Uso: ./run_synthesis.sh
-# As combinações vêm do synth.conf (ou de outro arquivo: CONF=x.conf ./run_synthesis.sh)
 
 if [ -z "${PROJECT_ROOT:-}" ]; then
     echo "ERROR: Variáveis de ambiente não encontradas. Rode 'source setup.sh' na raiz do projeto primeiro!" >&2

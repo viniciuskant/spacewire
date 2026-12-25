@@ -1,12 +1,13 @@
 set DC_DIR $::env(DC_DIR)
 set SCRIPTS_DIR "${DC_DIR}/scripts_codec"
+set PDK_CONFIG $::env(PDK_CONFIG)
+
+remove_design -all
 
 source "${SCRIPTS_DIR}/dc_setup.tcl"
-
-source "${SCRIPTS_DIR}/dc_setup.tcl"
-set_svf "${OUTPUTS_DIR}/svf/${DESIGN}_netlist.svf"
 
 # Executa os scripts
+set_svf "${OUTPUTS_DIR}/svf/${DESIGN}_netlist.svf"
 source "${SCRIPTS_DIR}/read.tcl"
 
 source "${CONSTRAINTS_DIR}/clocks.tcl"
@@ -24,4 +25,7 @@ spw_codec::impl ""
 
 source "${SCRIPTS_DIR}/compile.tcl"
 set_svf -off
-# exit
+
+exit
+exit
+exit

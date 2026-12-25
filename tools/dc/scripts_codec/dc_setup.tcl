@@ -12,16 +12,29 @@ set FC_DIR $::env(FC_DIR)
 set FM_DIR $::env(FM_DIR)
 set VCS_DIR $::env(VCS_DIR)
 
+set DFT $::env(DFT)
+set MIN_BITWIDTH $::env(MIN_BITWIDTH)
+set NUM_STAGES $::env(NUM_STAGES)
+set SG_BITWIDTH $::env(SG_BITWIDTH)
+set N_CHAINS $::env(N_CHAINS)
+
 set PDK_MACRO $::env(PDK_MACRO)
+
+set VARIANT  $::env(VARIANT)
+set RUN_NAME $::env(RUN_NAME)
+set RUN_DIR  "${DC_DIR}/runs/codec/${RUN_NAME}/${VARIANT}"
+
 set DESIGN codec
 
+# output dir
+set REPORTS_DIR  "$RUN_DIR/reports/"
+set OUTPUTS_DIR  "$RUN_DIR/outputs"
+set WORK_DIR  "$RUN_DIR/work"
+set SNAPSHOT_DIR "$RUN_DIR/snapshots"
+set NETLIST "$OUTPUTS_DIR/netlist"
+set SVF "$OUTPUTS_DIR/svf"
 
-# library dir & path
-set DC_DIR $DC_DIR
-set PDK_MACRO $PDK_MACRO
-
-# design setting
-set DESIGN $DESIGN
+set CURRENT_RUN "$DC_DIR/current_run_codec"
 
 
 # Seleciona o setup correspondente ou aborta com erro
@@ -43,19 +56,8 @@ switch -exact $PDK_MACRO {
 }
 
 set_app_var compile_seqmap_propagate_high_effort false
+set_app_var enable_recovery_removal_arcs true
 
-# output dir
-set RUN_NAME [clock format [clock seconds] -format "%Y%m%d_%H%M%S"]
-
-set RUN_DIR "${DC_DIR}/runs/codec/$RUN_NAME"
-
-set REPORTS_DIR  "$RUN_DIR/reports/"
-set OUTPUTS_DIR  "$RUN_DIR/outputs"
-set WORK_DIR  "$RUN_DIR/work"
-set SNAPSHOT_DIR "$RUN_DIR/snapshots"
-set NETLIST "$OUTPUTS_DIR/netlist"
-set SVF "$OUTPUTS_DIR/svf"
-set CURRENT_RUN "$DC_DIR/current_run_codec"
 
 if {[file exists $RUN_DIR]} {
     error "RUN directory already exists: $RUN_DIR"
