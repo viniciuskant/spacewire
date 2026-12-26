@@ -179,18 +179,11 @@ if {$DFT} {
     dft_drc -coverage_estimate                     > $REPORTS_DIR/DFT_drc_post.rpt
     dft_drc -verbose                               > $REPORTS_DIR/DFT_drc_post_verbose.rpt
     report_scan_path -view existing_dft -chain all > $REPORTS_DIR/DFT_scan_path.rpt
-
     report_dft_signal -view existing_dft           > $REPORTS_DIR/DFT_signals.rpt
     report_dft_signal -view spec                   > $REPORTS_DIR/DFT_signals_spec.rpt
     report_clock_gating -ungated                   > $REPORTS_DIR/CG_report.rpt
-}
 
-if {$DFT} {
-    set_case_analysis 0 [get_ports i_test_mode]
-    set_case_analysis 0 [get_ports scan_en]
-}
-
-if {$DFT} {
+    # Fanout das portas de teste (antes do set_case_analysis)
     redirect -file $REPORTS_DIR/DFT_test_ports.rpt {
         foreach port {i_test_clk i_test_mode} {
             set p [get_ports -quiet $port]
@@ -211,6 +204,15 @@ if {$DFT} {
             puts ""
         }
     }
+
+    # Modo funcional para os relatorios de timing, area e potencia
+    set_case_analysis 0 [get_ports i_test_mode]
+    set_case_analysis 0 [get_ports scan_en]
+}
+
+if {$DFT} {
+    set_case_analysis 0 [get_ports i_test_mode]
+    set_case_analysis 0 [get_ports scan_en]
 }
 
 write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"

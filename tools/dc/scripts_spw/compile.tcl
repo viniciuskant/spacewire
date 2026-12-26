@@ -67,7 +67,6 @@ if {$DFT} {
         puts "INFO: SCAN_SYNC=no2ff -> excluindo apenas sincronizadores 2FF: [llength $pats] padrao(oes)"
     } elseif {$SCAN_SYNC eq "none"} {
         set pats {*u_2ff_*sync_ff* *u_rst_*sync_ff* *u_afifo*/rq?_wgray_reg* *u_afifo*/wq?_rgray_reg* *u_gray_*/gray_ff?_reg*}
-        set pats {*u_2ff_*sync_ff* *u_rst_*sync_ff* *u_afifo*gray_reg* *u_gray_*gray_ff*}
         puts "INFO: SCAN_SYNC=none -> excluindo 2FF, reset sync, AFIFO gray e gray FF: [llength $pats] padrao(oes)"
     } else {
         puts "INFO: SCAN_SYNC='$SCAN_SYNC' -> nenhum padrao de exclusao aplicado (scan em todos os FFs)"
@@ -108,7 +107,6 @@ if {$MIN_BITWIDTH > 0} {
             -num_stages $NUM_STAGES \
             -positive_edge_logic "integrated:$cg_cell"]
     }
-    set_dft_signal -view spec -type ScanEnable -usage clock_gating -port scan_en -active_state 1
     set_clock_gating_style {*}$cg_args
     set GATE_CLOCK_FLAG "-gate_clock"
     puts "INFO: clock gating ENABLED (MIN_BITWIDTH=$MIN_BITWIDTH, DFT=$DFT, cell=$cg_cell)"
@@ -162,9 +160,14 @@ write_qor_data -label compile -output "$RUN_DIR/qor_data"
 
 
 if {$DFT} {
+    identify_clock_gating
+
     create_test_protocol
+    write_test_protocol -output $REPORTS_DIR/DFT_protocol.spf
+
     dft_drc -verbose      > $REPORTS_DIR/DFT_drc_pre.rpt
     preview_dft -show all > $REPORTS_DIR/DFT_preview.rpt
+
     insert_dft
 }
 
@@ -189,10 +192,26 @@ optimize_netlist -area
 # DFT II
 if {$DFT} {
     dft_drc -coverage_estimate                     > $REPORTS_DIR/DFT_drc_post.rpt
+    dft_drc -verbose                               > $REPORTS_DIR/DFT_drc_post_verbose.rpt
     report_scan_path -view existing_dft -chain all > $REPORTS_DIR/DFT_scan_path.rpt
-}
+    report_dft_signal -view existing_dft           > $REPORTS_DIR/DFT_signals.rpt
 
-if {$DFT} {
+    redirect -file $REPORTS_DIR/DFT_test_ports.rpt {
+        foreach port {i_test_clk i_test_mode} {
+            set p [get_ports -quiet $port]
+            if {[sizeof_collection $p] == 0} {
+                puts "ERRO: porta $port nao existe no design"
+                continue
+            }
+            set ends [all_fanout -flat -endpoints_only -from $p]
+            puts "Porta: $port - Endpoints no fanout: [sizeof_collection $ends]"
+            foreach_in_collection e $ends {
+                puts "  [get_object_name $e]"
+            }
+        }
+    }
+
+    # Modo funcional para os relatorios de timing, area e potencia
     set_case_analysis 0 [get_ports i_test_mode]
     set_case_analysis 0 [get_ports scan_en]
 }
