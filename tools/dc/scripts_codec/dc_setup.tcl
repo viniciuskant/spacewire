@@ -55,13 +55,14 @@ set WORK_DIR  "$RUN_DIR/work"
 set SNAPSHOT_DIR "$RUN_DIR/snapshots"
 set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
+set SDC "$OUTPUTS_DIR/sdc"
 set CURRENT_RUN "$DC_DIR/current_run_codec"
 
 if {[file exists $RUN_DIR]} {
     error "RUN directory already exists: $RUN_DIR"
 }
 
-foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF] {
+foreach dir [list $RUN_DIR $REPORTS_DIR $OUTPUTS_DIR $SNAPSHOT_DIR $NETLIST $SVF $SDC] {
     file mkdir $dir
     puts "Criado: $dir"
 }
