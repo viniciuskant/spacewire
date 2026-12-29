@@ -134,15 +134,6 @@ if {$SG_BITWIDTH > 0} {
 }
 
 
-# Clock-tree power prediction
-# Estima a potência da árvore de clock usando as mesmas células que o ICC
-# usará na CTS, para que report_power correlacione com o pós-layout.
-set cts_cells [get_lib_cells -quiet {*/BUF* */INV* */CLKBUF* */CLKINV*}]
-
-# TODO ANALISAR:
-# Warning: Use of set_power_prediction is not recommended. This feature will be obsolete in a future release. Check the man page for more information. (PWR-800)
-set_power_prediction true -ct_references $cts_cells
-
 set_dft_configuration -connect_clock_gating enable
 
 # FIRST SINTESYS
