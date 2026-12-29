@@ -8,7 +8,6 @@ module tb_rmap_crc8;
     logic [7:0] crc_out;
     
     rmap_crc8 dut (
-        .clk(clk),
         .crc_in(crc_in),
         .data_in(data_in),
         .crc_out(crc_out),
