@@ -886,6 +886,23 @@ module RMAP #(
             tx_reg_bank_r_addr <= '0;
 
             tx_reg_rmw_data <= '0;
+            tx_cnt_data_byte <= '0;
+
+            no_reply_packet_reg <= '0;
+            rx_error_code_reg <= '0;
+            rx_reg_packet_type <= '0;
+            rx_reg_command <= '0;
+            rx_reg_src_path_addr_len <= '0;
+            rx_data_len <= '0;
+            tx_reg_command <= '0;
+            tx_status <= '0;
+            tx_cnt_data <= '0;
+            tx_cnt_src_path_addr <= '0;
+            tx_data_len <= '0;
+            tx_data_words <= '0;
+            tx_reg_src_path_addr_len <= '0;
+            tx_reg_src_path_addr_valid_len <= '0;
+
         end else begin
 
             state <= next_state;
