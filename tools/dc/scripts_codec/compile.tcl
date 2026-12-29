@@ -1,4 +1,3 @@
-set_fix_multiple_port_nets -all -buffer_constants
 current_design $DESIGN
 
 set_fix_multiple_port_nets -all -buffer_constants
@@ -32,8 +31,7 @@ if {$DFT} {
     }
 
 
-    set_scan_configuration -style multiplexed_flip_flop \
-        -chain_count $N_CHAINS -clock_mixing mix_clocks
+    set_scan_configuration -style multiplexed_flip_flop -chain_count $N_CHAINS -clock_mixing no_mix
 
     if {[sizeof_collection [get_ports -quiet clk_sys]] > 0} {
         foreach clk {clk_sys clk_tx i_test_clk} {
@@ -137,7 +135,7 @@ if {$SG_BITWIDTH > 0} {
 set_dft_configuration -connect_clock_gating enable
 
 # FIRST SINTESYS
-compile_ultra -spg -no_autoungroup {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG {*}$SCAN_FLAG -area_high_effort_script
+compile_ultra -spg -no_autoungroup {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG {*}$SCAN_FLAG
 write_qor_data -label compile -output "$RUN_DIR/qor_data"
 
 # TODO essa linha veio do codec.tcl, pois ela lida antes impede que as células sejam mapeadas
@@ -160,6 +158,7 @@ report_timing -delay_type max -max_paths 3 > $REPORTS_DIR/2_post_compile_timing.
 report_qor                        > $REPORTS_DIR/2_post_compile_qor.rpt
 report_constraints -all_violators > $REPORTS_DIR/2_post_compile_constraints.rpt
 report_power       -verbose       > $REPORTS_DIR/2_post_compile_power.rpt
+all_high_fanout -nets             > $REPORTS_DIR/2_post_compile_high_fanout.rpt
 check_design                      > $REPORTS_DIR/2_post_compile_check_design.rpt
 
 # Opt
@@ -199,6 +198,7 @@ if {$DFT} {
     # Modo funcional para os relatorios de timing, area e potencia
     set_case_analysis 0 [get_ports i_test_mode]
     set_case_analysis 0 [get_ports scan_en]
+    set_case_analysis 0 [get_ports i_test_clk]
 }
 
 if {$DFT} {
@@ -208,12 +208,14 @@ if {$DFT} {
 
 write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"
 
+
 # Reports pós incremental
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance > $REPORTS_DIR/3_inc_compile_timing.rpt
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance
 report_qor                        > $REPORTS_DIR/3_inc_compile_qor.rpt
 report_constraints -all_violators > $REPORTS_DIR/3_inc_compile_constraints.rpt
 report_power       -verbose       > $REPORTS_DIR/3_inc_compile_power.rpt
+all_high_fanout -nets             > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
 check_design                      > $REPORTS_DIR/3_inc_compile_check_design.rpt
 
 # Datapath analysis

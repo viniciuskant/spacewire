@@ -22,8 +22,7 @@ SCRIPTS_DIR="${DC_DIR}/scripts_spw"
 SWEEP_RUN_NAME="$(date +%Y%m%d_%H%M%S)"
 
 run_synthesis() {
-    local N_PORTS="$1" MIN_BITWIDTH="$2" NUM_STAGES="$3" SG_BITWIDTH="$4" DFT="$5" SCAN_SYNC="$6"
-
+    local N_PORTS="$1" MIN_BITWIDTH="$2" NUM_STAGES="$3" SG_BITWIDTH="$4" DFT="$5" SCAN_SYNC="$6" N_CHAINS="$7"
     local VARIANT
     if [ "$MIN_BITWIDTH" = "0" ]; then
         VARIANT="nocg"
@@ -33,7 +32,7 @@ run_synthesis() {
         VARIANT="mb${MIN_BITWIDTH}_s${NUM_STAGES}"
     fi
     [ "$SG_BITWIDTH" != "0" ] && VARIANT="${VARIANT}_sg${SG_BITWIDTH}"
-    [ "$DFT" = "1" ] && VARIANT="${VARIANT}_dft_${SCAN_SYNC}"
+    [ "$DFT" = "1" ] && VARIANT="${VARIANT}_dft_${SCAN_SYNC}_ch${N_CHAINS}"
 
     export N_PORTS MIN_BITWIDTH NUM_STAGES SG_BITWIDTH DFT SCAN_SYNC VARIANT N_CHAINS
     export RUN_NAME="${SWEEP_RUN_NAME}"
@@ -54,26 +53,36 @@ run_synthesis() {
     [ "$status" -ne 0 ] && result="FAIL(${status})"
 
     echo ">> Synthesis ${result} N_PORTS=${N_PORTS} ${VARIANT} (Time: ${elapsed}s)"
-    echo "$(date '+%Y-%m-%d %H:%M:%S') | N_PORTS=${N_PORTS} | MB=${MIN_BITWIDTH} | STAGES=${NUM_STAGES} | SG=${SG_BITWIDTH} | DFT=${DFT} | SYNC=${SCAN_SYNC} | RUN=${RUN_NAME} | ${result} | Time: ${elapsed}s" >> "$TIME_LOG"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | N_PORTS=${N_PORTS} | MB=${MIN_BITWIDTH} | STAGES=${NUM_STAGES} | SG=${SG_BITWIDTH} | DFT=${DFT} | SYNC=${SCAN_SYNC} | N_CHAINS=${N_CHAINS} | RUN=${RUN_NAME} | ${result} | Time: ${elapsed}s" >> "$TIME_LOG"
     sleep 5
 }
-
 for PORT in "${PORTS_LIST[@]}"; do
     for MB in "${MB_LIST[@]}"; do
         for ST in "${STAGES_LIST[@]}"; do
+
             # sem clock gating, o número de estágios não importa
             [ "$MB" = "0" ] && [ "$ST" != "1" ] && continue
+
             for SG in "${SG_LIST[@]}"; do
                 for DFT in "${DFT_LIST[@]}"; do
-                    # sem DFT, SCAN_SYNC não tem efeito: roda uma vez só
+
+                    # sem DFT, N_CHAINS e SCAN_SYNC não têm efeito
                     if [ "$DFT" = "1" ]; then
                         SYNCS=("${SCAN_SYNC_LIST[@]}")
+                        CHAINS=("${N_CHAINS_LIST[@]}")
                     else
                         SYNCS=("all")
+                        CHAINS=(1)
                     fi
+
                     for SYNC in "${SYNCS[@]}"; do
-                        run_synthesis "$PORT" "$MB" "$ST" "$SG" "$DFT" "$SYNC"
+                        for CHAINS_COUNT in "${CHAINS[@]}"; do
+                            run_synthesis \
+                                "$PORT" "$MB" "$ST" "$SG" \
+                                "$DFT" "$SYNC" "$CHAINS_COUNT"
+                        done
                     done
+
                 done
             done
         done

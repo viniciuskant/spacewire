@@ -31,8 +31,7 @@ if {$DFT} {
         create_port -direction out scan_out$i
     }
 
-    set_scan_configuration -style multiplexed_flip_flop \
-        -chain_count $N_CHAINS -clock_mixing mix_clocks
+    set_scan_configuration -style multiplexed_flip_flop -chain_count $N_CHAINS -clock_mixing no_mix
 
     foreach clk {clk_sys clk_tx i_test_clk} {
         set_dft_signal -view existing_dft -type ScanClock -port $clk -timing {45 55}
@@ -144,8 +143,11 @@ report_saif -hier -rtl_saif -missing > $REPORTS_DIR/1_pre_compile_saif_missing.r
 
 set_dft_configuration -connect_clock_gating enable
 
+# Check Physical Guidance
+compile_ultra -check_only -spg
+
 # FIRST SINTESYS
-compile_ultra -spg -no_autoungroup {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG {*}$SCAN_FLAG -area_high_effort_script
+compile_ultra -spg -no_autoungroup {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG {*}$SCAN_FLAG
 write_qor_data -label compile -output "$RUN_DIR/qor_data"
 
 
@@ -161,6 +163,8 @@ if {$DFT} {
     insert_dft
 }
 
+
+
 # Reports pós compile
 report_timing -delay_type max -max_paths 3 > $REPORTS_DIR/2_post_compile_timing.rpt
 report_qor                        > $REPORTS_DIR/2_post_compile_qor.rpt
@@ -173,11 +177,16 @@ report_clock_gating -ungated      > $REPORTS_DIR/2_post_compile_cg_ungated.rpt
 report_clock_gating -gating_elements -gated -ungated -verbose > $REPORTS_DIR/2_post_compile_clock_gating_full.rpt
 report_self_gating -gated         > $REPORTS_DIR/2_post_compile_sg_gated.rpt
 report_self_gating -ungated       > $REPORTS_DIR/2_post_compile_sg_ungated.rpt
+all_high_fanout -nets             > $REPORTS_DIR/2_post_compile_high_fanout.rpt
 check_design                      > $REPORTS_DIR/2_post_compile_check_design.rpt
+
+set nets [get_nets -hierarchical *]
+get_switching_activity $nets > $REPORTS_DIR/2_post_compile_switching_activity.rpt
 
 # Opt
 compile_ultra -incremental -spg -no_autoungroup {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG {*}$SCAN_FLAG
 optimize_netlist -area
+
 
 # DFT II
 if {$DFT} {
@@ -204,6 +213,7 @@ if {$DFT} {
     # Modo funcional para os relatorios de timing, area e potencia
     set_case_analysis 0 [get_ports i_test_mode]
     set_case_analysis 0 [get_ports scan_en]
+    set_case_analysis 0 [get_ports i_test_clk]
 }
 
 write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"
@@ -220,6 +230,7 @@ report_clock_gating -ungated      > $REPORTS_DIR/3_inc_compile_cg_ungated.rpt
 report_clock_gating -gating_elements -gated -ungated -verbose > $REPORTS_DIR/3_inc_compile_clock_gating_full.rpt
 report_self_gating -gated         > $REPORTS_DIR/3_inc_compile_sg_gated.rpt
 report_self_gating -ungated       > $REPORTS_DIR/3_inc_compile_sg_ungated.rpt
+all_high_fanout -nets             > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
 check_design                      > $REPORTS_DIR/3_inc_compile_check_design.rpt
 
 # Datapath analysis

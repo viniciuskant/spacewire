@@ -135,7 +135,6 @@ module RMAP #(
     logic rx_crc_valid;
 
     rmap_crc8 rx_crc_inst (
-        .clk(clk),
         .crc_in(rx_crc_reg),
         .data_in(rx_crc_data_in),
         .crc_out(rx_crc_next),
@@ -147,7 +146,6 @@ module RMAP #(
     logic [7:0] tx_crc_data_in;
 
     rmap_crc8 tx_crc_inst (
-        .clk(clk),
         .crc_in(tx_crc_reg),
         .data_in(tx_crc_data_in),
         .crc_out(tx_crc_next),

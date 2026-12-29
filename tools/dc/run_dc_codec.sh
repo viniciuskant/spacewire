@@ -22,7 +22,7 @@ SCRIPTS_DIR="${DC_DIR}/scripts_codec"
 SWEEP_RUN_NAME="$(date +%Y%m%d_%H%M%S)"
 
 run_synthesis() {
-    local MIN_BITWIDTH="$1" NUM_STAGES="$2" SG_BITWIDTH="$3" DFT="$4" SCAN_SYNC="$5"
+    local MIN_BITWIDTH="$1" NUM_STAGES="$2" SG_BITWIDTH="$3" DFT="$4" SCAN_SYNC="$5" N_CHAINS="$6"
 
     local VARIANT
     if [ "$MIN_BITWIDTH" = "0" ]; then
@@ -33,7 +33,7 @@ run_synthesis() {
         VARIANT="mb${MIN_BITWIDTH}_s${NUM_STAGES}"
     fi
     [ "$SG_BITWIDTH" != "0" ] && VARIANT="${VARIANT}_sg${SG_BITWIDTH}"
-    [ "$DFT" = "1" ] && VARIANT="${VARIANT}_dft_${SCAN_SYNC}"
+    [ "$DFT" = "1" ] && VARIANT="${VARIANT}_dft_${SCAN_SYNC}_ch${N_CHAINS}"
 
     export MIN_BITWIDTH NUM_STAGES SG_BITWIDTH DFT SCAN_SYNC VARIANT N_CHAINS
     export RUN_NAME="${SWEEP_RUN_NAME}"
@@ -72,12 +72,15 @@ for MB in "${MB_LIST[@]}"; do
         [ "$MB" = "0" ] && [ "$ST" != "1" ] && continue
         for SG in "${SG_LIST[@]}"; do
             for DFT in "${DFT_LIST[@]}"; do
-                # sem DFT, SCAN_SYNC não tem efeito: roda uma vez só
+                # sem DFT, N_CHAINS e SCAN_SYNC não têm efeito
                 if [ "$DFT" = "1" ]; then
                     SYNCS=("${SCAN_SYNC_LIST[@]}")
+                    CHAINS=("${N_CHAINS_LIST[@]}")
                 else
                     SYNCS=("all")
+                    CHAINS=(1)
                 fi
+
                 for SYNC in "${SYNCS[@]}"; do
                     run_synthesis "$MB" "$ST" "$SG" "$DFT" "$SYNC"
                 done

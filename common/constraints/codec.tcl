@@ -33,7 +33,7 @@ namespace eval spw_codec {
 
         ## TODO removi essa linha, pq ela impede o mapeamento, apenas para carater de
         # teste coloquei ela no script compile.tcl diretamete
-        # set_dont_touch [get_cells ${pfx}u_rx/rx_rstn_reg*]
+        # set_dont_touch [get_cells ${pfx}u_rx/rx_rstn_func_reg*]
     }
 
     # Codec constraints:
@@ -103,7 +103,7 @@ namespace eval spw_codec {
 
             # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
             set_false_path -from [get_ports i_sys_rstn] -to [get_clocks $rx_clk]
-            set_false_path -from [get_cells u_rx/rx_rstn_reg*] -to [get_clocks $rx_clk]
+            set_false_path -from [get_cells u_rx/rx_rstn_func_reg*] -to [get_clocks $rx_clk]
 
         } else {
 
@@ -113,7 +113,7 @@ namespace eval spw_codec {
 
             # RX resets: asserted and released asynchronously (if the line is silent we can't synchronize them)
             set_false_path -through [get_pins ${pfx}i_sys_rstn] -to [get_clocks $rx_clk]
-            set_false_path -from [get_cells ${pfx}u_rx/rx_rstn_reg*] -to [get_clocks $rx_clk]
+            set_false_path -from [get_cells ${pfx}u_rx/rx_rstn_func_reg*] -to [get_clocks $rx_clk]
 
         }
     }

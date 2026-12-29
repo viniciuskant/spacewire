@@ -22,8 +22,9 @@ module codec_top;
 
   // synchronized resets
   logic sys_rstn, tx_rstn;
-  reset_sync u_rst_sys (.i_clk(clk_system), .i_rstn(rst_n), .o_rstn(sys_rstn));
-  reset_sync u_rst_tx  (.i_clk(clk_ref_tx), .i_rstn(rst_n), .o_rstn(tx_rstn));
+
+  reset_sync u_rst_sys (.i_clk(clk_system), .i_rstn(rst_n), .i_test_mode(1'b0), .o_rstn(sys_rstn));
+  reset_sync u_rst_tx  (.i_clk(clk_ref_tx), .i_rstn(rst_n), .i_test_mode(1'b0), .o_rstn(tx_rstn));
 
   spw_host_if hif (.clk_system(clk_system), .rst_n(sys_rstn));
   spw_serial_if sif ();

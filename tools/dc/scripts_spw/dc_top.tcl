@@ -4,6 +4,8 @@ set PDK_CONFIG $::env(PDK_CONFIG)
 
 remove_design -all
 
+# Para ver melhor os conflitos de chaveamento
+unsuppress_message PWR-18
 saif_map -start
 
 source "${SCRIPTS_DIR}/dc_setup.tcl"

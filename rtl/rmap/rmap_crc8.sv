@@ -1,5 +1,4 @@
 module rmap_crc8 (
-    input logic clk,
     input logic [7:0] crc_in,
     input logic [7:0] data_in,
     output logic [7:0] crc_out,
