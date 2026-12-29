@@ -33,6 +33,7 @@ set WORK_DIR  "$RUN_DIR/work"
 set SNAPSHOT_DIR "$RUN_DIR/snapshots"
 set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
+set SDC "$OUTPUTS_DIR/sdc"
 
 set CURRENT_RUN_DIR  "$DC_DIR/current_run_codec/"
 set CURRENT_RUN      "$CURRENT_RUN_DIR/${VARIANT}"
