@@ -54,7 +54,7 @@ run_synthesis() {
     [ "$status" -ne 0 ] && result="FAIL(${status})"
 
     echo ">> Codec Synthesis ${result} ${VARIANT} (Time: ${elapsed}s)"
-    echo "$(date '+%Y-%m-%d %H:%M:%S') | CODEC | MB=${MIN_BITWIDTH} | STAGES=${NUM_STAGES} | SG=${SG_BITWIDTH} | DFT=${DFT} | SYNC=${SCAN_SYNC} | RUN=${RUN_NAME} | ${result} | Time: ${elapsed}s" >> "$TIME_LOG"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') | CODEC | MB=${MIN_BITWIDTH} | STAGES=${NUM_STAGES} | SG=${SG_BITWIDTH} | DFT=${DFT} | SYNC=${SCAN_SYNC} | N_CHAINS=${N_CHAINS} | RUN=${RUN_NAME} | ${result} | Time: ${elapsed}s" >> "$TIME_LOG"
 
     # Post-processing do relatório de área (específico do codec)
     local area_rpt="$DC_DIR/current_run_codec/reports/3_inc_compile_area_full.rpt"
@@ -82,7 +82,9 @@ for MB in "${MB_LIST[@]}"; do
                 fi
 
                 for SYNC in "${SYNCS[@]}"; do
-                    run_synthesis "$MB" "$ST" "$SG" "$DFT" "$SYNC"
+                    for CHAINS_COUNT in "${CHAINS[@]}"; do
+                        run_synthesis "$MB" "$ST" "$SG" "$DFT" "$SYNC" "$CHAINS_COUNT"
+                    done
                 done
             done
         done
