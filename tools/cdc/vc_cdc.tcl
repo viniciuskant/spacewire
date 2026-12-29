@@ -58,7 +58,7 @@ create_reset -name rst_sys -sense low [get_ports i_sys_rstn]
 create_reset -name rst_tx  -sense low [get_ports i_tx_rstn]
 # functional RX reset: a clk_sys flop driving the async resets of the rx_clk
 # domain. It can't be synchronized (rx_clk stops when the line is silent).
-create_reset -name rst_rx  -sense low [get_pins u_rx/rx_rstn/Q]
+create_reset -name rst_rx  -sense low [get_pins u_rx/rx_rstn_func/Q]
 
 # check the rst_rx crossing too (RDC skips asynchronous paths by default)
 configure_rdc_corrupt -report_rdc_on_cdc true

@@ -7,8 +7,12 @@ create_clock -name clk_tx  -period 5  [get_ports i_tx_clk]
 create_clock -name rx_clk  -period 10 [get_pins u_rx/u_fe/u_buf/Q]
 set_clock_groups -asynchronous -group clk_sys -group clk_tx -group rx_clk
 
+# functional mode: the test-mode muxes pick the recovered clock (u_clk_mux
+# in rx_ds_fe) and the functional RX reset (rx_rstn_func in rx)
+set_case_analysis 0 [get_ports i_test_mode]
+
 # port domains
-set NOT_SYS [get_ports {i_sys_clk i_tx_clk i_tx_rstn i_D i_S i_run_div*}]
+set NOT_SYS [get_ports {i_sys_clk i_tx_clk i_tx_rstn i_D i_S i_run_div* i_test_mode i_test_clk}]
 set_input_delay  0 -clock clk_sys [remove_from_collection [all_inputs] $NOT_SYS]
 set_input_delay  0 -clock clk_tx  [get_ports i_tx_rstn]
 # D is launched by the bit event, on both edges
