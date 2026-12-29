@@ -61,7 +61,8 @@ namespace eval spw_top {
         # test_clk é assíncrono com clk_sys e clk_tx (domínios diferentes, cruzados por CDC)
         set_clock_groups -asynchronous \
             -group [get_clocks test_clk] \
-            -group [get_clocks {clk_sys clk_tx}]
+            -group [get_clocks clk_sys] \
+            -group [get_clocks clk_tx]
 
         set NOT_SYS [get_ports [list $CLK_SYS_PORT $CLK_TX_PORT $TEST_MODE_PORT $TEST_CLK_PORT ${D_IN_PORTS}* ${D_OUT_PORTS}* ${S_IN_PORTS}* ${S_OUT_PORTS}*]]
 
