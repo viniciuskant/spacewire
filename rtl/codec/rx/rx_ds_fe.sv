@@ -22,7 +22,8 @@ module rx_ds_fe (
         .Q (ds_xor)
     );
 
-    // TODO VERIFICAR
+    // scan test: i_test_mode selects the tester clock. Kept by
+    // ds_rx_fe::impl; its delay is part of the RX clock latency.
     MU2JIX1 u_clk_mux (
         .IN0 (ds_xor),
         .IN1 (i_test_clk),

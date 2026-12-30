@@ -10,6 +10,16 @@ module EO2JIX1 (
     assign Q = A ^ B;
 endmodule
 
+// 2-input mux (rx_ds_fe test clock select): S = 0 picks IN0
+module MU2JIX1 (
+    input  IN0,
+    input  IN1,
+    input  S,
+    output Q
+);
+    assign Q = S ? IN1 : IN0;
+endmodule
+
 // buffer (rx_ds_fe recovered clock)
 module BUFJIX4 (
     input  A,

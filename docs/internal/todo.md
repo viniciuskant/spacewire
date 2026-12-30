@@ -3,9 +3,10 @@
 ## Synthesis constraints (next DC run)
 
 - [ ] **RX clock source latency** (`common/constraints/ds_rx_fe.tcl`). The 0.30/0.45 ns
-      `set_clock_latency -source` values are estimates of pad -> `u_xor` -> `u_buf/Q`.
-      Replace them with measured cell delays (`report_delay_calculation` on `u_xor` and
-      `u_buf`, A -> Q) plus a pad estimate: `-early` from the fast corner, `-late` from the slow one.
+      `set_clock_latency -source` values are estimates of pad -> `u_xor` -> `u_buf/Q`, made
+      before the test clock mux `u_clk_mux` was added between them. Replace them with measured
+      cell delays (`report_delay_calculation` on `u_xor`, `u_clk_mux` IN0 -> Q and `u_buf`)
+      plus a pad estimate: `-early` from the fast corner, `-late` from the slow one.
       `-early` sets the condition 1 margin.
 - [ ] **Condition 1 margin and delay cell** (`rtl/codec/rx/rx_ds_fe.sv`). Read the slack of
       `report_timing -from [get_ports {i_D[1]}] -to [get_pins $fe/d_pos_reg/D]` (and `d_neg_reg`)
