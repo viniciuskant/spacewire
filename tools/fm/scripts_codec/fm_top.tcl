@@ -16,6 +16,7 @@ set PDK_MACRO $::env(PDK_MACRO)
 
 set SCRIPTS_DIR "${FM_DIR}/scripts_codec"
 
+# Tool & Technology Setup
 source "${SCRIPTS_DIR}/fm_setup.tcl"
 
 set mv_use_fm_gui false
@@ -26,8 +27,11 @@ read_db $GTECH_LIBRARY
 read_db $SYNTHETIC_LIBRARY
 
 set synopsys_auto_setup true
+
+# Load synthesis guidance file (SVF)
 set_svf "${DC_DIR}/current_run_codec/outputs/svf/${DESIGN}_netlist.svf"
 
+# Reference Design (RTL)
 set v_files {}
 lappend v_files "$RTL_DIR/spw_pkg.sv"
 set common_files [split [exec find "$RTL_DIR/common" -name "*.sv"] "\n"]
@@ -38,26 +42,24 @@ set v_files [lsearch -all -inline -not -exact $v_files ""]
 read_sverilog -container r -lib WORK -vcs $v_files
 
 get_designs -quiet r:/*
-
 set_top r:/WORK/$DESIGN
 
+# Implementation Design (Synthesized Netlist)
 read_verilog -container i -lib WORK "$DC_DIR/current_run_codec/outputs/netlist/${DESIGN}_netlist.v"
-
 set_top i:/WORK/$DESIGN
 
+# Equivalence Checking & Reports
 match
-#apos o match da para aplicar comandos para tentar achar certos erros e poupar o tempo o verify
+report_hdlin_mismatches
 
-verify
-
+set ok [verify]
 if {!$ok} {
     analyze_points -failing
 }
 
-# 3) relatórios (sempre)
 report_status > $REPORTS_DIR/formality_status.rpt
 report_failing_points > $REPORTS_DIR/formality_failing.rpt
 report_aborted > $REPORTS_DIR/formality_aborted.rpt
 report_unmatched_points > $REPORTS_DIR/formality_unmatched.rpt
 
-# exit
+exit

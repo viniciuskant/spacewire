@@ -16,6 +16,7 @@ set PDK_MACRO $::env(PDK_MACRO)
 
 set SCRIPTS_DIR "${FM_DIR}/scripts_spw"
 
+# Tool & Technology Setup
 source "${SCRIPTS_DIR}/fm_setup.tcl"
 
 set_host_options -max_cores 16
@@ -34,10 +35,10 @@ if {[info exists SRAM_LIBRARY]} {
 set synopsys_auto_setup true
 set hdlin_unresolved_modules error
 
-
+# Load synthesis guidance file (SVF)
 set_svf "${DC_DIR}/current_run_spw/N_PORTS_${N_PORTS}/${VARIANT}/outputs/svf/${DESIGN}_netlist.svf"
 
-
+# Reference Design (RTL)
 set v_files {}
 lappend v_files "$RTL_DIR/spw_pkg.sv"
 set v_files [concat $v_files [split [exec find "$RTL_DIR/common" -name "*.sv"] "\n"]]
@@ -49,33 +50,14 @@ set v_files [concat $v_files [split [exec find "$RTL_DIR/top" -name "*.sv"] "\n"
 set my_defines [list SYNTHESIS]
 read_sverilog -container r -lib WORK -define $my_defines -vcs $v_files
 
-# set_top r:/WORK/$DESIGN
 set_top r:/WORK/$DESIGN -parameter "N_PORTS=$N_PORTS"
 
-
-# report_black_boxes -r -unresolved
-# report_parameters r:/WORK/$DESIGN
-# report_design_hierarchy -r
-
-# get_designs r:/WORK/*
-
-
-get_designs -quiet r:/*sw_in_ctrl_N_PORTS*
-
-# exit
-
+# Implementation Design (Synthesized Netlist)
 read_verilog -container i -lib WORK "$DC_DIR/current_run_spw/N_PORTS_${N_PORTS}/${VARIANT}/outputs/netlist/${DESIGN}_netlist.v"
-
 set_top i:/WORK/$DESIGN_PORTS
 
+# Equivalence Checking & Reports
 match
-#apos o match da para aplicar comandos para tentar achar certos erros e poupar o tempo o verify
-
-# report_svf_operation -status rejected -command constant
-# report_svf_operation -status rejected -command ungroup
-# ## Para analisar se os nomes batem
-# report_designs r:/WORK/*
-
 report_hdlin_mismatches
 
 set ok [verify]
@@ -83,12 +65,9 @@ if {!$ok} {
     analyze_points -failing
 }
 
-
-# 3) relatórios (sempre)
 report_status > $REPORTS_DIR/formality_status.rpt
 report_failing_points > $REPORTS_DIR/formality_failing.rpt
 report_aborted > $REPORTS_DIR/formality_aborted.rpt
 report_unmatched_points > $REPORTS_DIR/formality_unmatched.rpt
 
-exit
 exit
