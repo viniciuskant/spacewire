@@ -42,7 +42,9 @@ namespace eval spw_top {
         cdc::rstsync u_rst_sys $T_SYS_CLK
         cdc::rstsync u_rst_tx $T_TX_CLK
 
-        # test_mode=0 case analysis (mux selects functional clock).
+        # Scan test clock. Both modes are timed here; compile.tcl sets
+        # i_test_mode=0 by case analysis for the functional reports (and
+        # before compile when DFT=0).
         create_clock -name test_clk -period 100 [get_ports $TEST_CLK_PORT]
 
         foreach entry [codec_insts] {

@@ -97,6 +97,16 @@ namespace eval spw_codec {
 
             set_load 0.01 [all_outputs]
 
+            # Scan test clock, as in top.tcl. Both modes are timed here; compile.tcl
+            # sets i_test_mode=0 by case analysis for the functional reports.
+            # The clock mux in rx_ds_fe selects test_clk or rx_clk, never both.
+            create_clock -name test_clk -period 100 [get_ports i_test_clk]
+            set_clock_groups -physically_exclusive -group [get_clocks test_clk] -group [get_clocks $rx_clk]
+            set_clock_groups -asynchronous \
+                -group [get_clocks test_clk] \
+                -group [get_clocks $sys_clk] \
+                -group [get_clocks $tx_clk]
+
             # run_div can't change in Run (mem_router ignores the write) and is only
             # used in Run, so it is stable whenever clk_tx samples it: not synchronized.
             set_false_path -from [get_ports i_run_div*]
