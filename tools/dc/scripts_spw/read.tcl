@@ -26,9 +26,7 @@ if {[llength $v_files] > 0} {
 }
 
 # Elaborate top module
-# No seu read.tcl, altere a linha do elaborate para:
 elaborate $DESIGN -parameters "N_PORTS=$N_PORTS"
-
 
 # Select top module
 current_design $DESIGN_TOP

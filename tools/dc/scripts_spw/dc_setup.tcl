@@ -28,6 +28,7 @@ set RUN_DIR "${DC_DIR}/runs/spw_N_PORTS_${N_PORTS}/${RUN_NAME}/${VARIANT}"
 
 set DESIGN sw_top
 
+# output dir
 set REPORTS_DIR "$RUN_DIR/reports"
 set OUTPUTS_DIR "$RUN_DIR/outputs"
 set WORK_DIR "$RUN_DIR/work"

@@ -6,7 +6,7 @@ remove_design -all
 
 source "${SCRIPTS_DIR}/dc_setup.tcl"
 
-# Executa os scripts
+# Executes the scripts
 set_svf "${OUTPUTS_DIR}/svf/${DESIGN}_netlist.svf"
 source "${SCRIPTS_DIR}/read.tcl"
 

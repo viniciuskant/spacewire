@@ -30,7 +30,6 @@ if {$DFT} {
         create_port -direction out scan_out$i
     }
 
-
     set_scan_configuration -style multiplexed_flip_flop -chain_count $N_CHAINS -clock_mixing no_mix
 
     if {[sizeof_collection [get_ports -quiet clk_sys]] > 0} {
@@ -58,30 +57,30 @@ if {$DFT} {
     set SCAN_SYNC [expr {[info exists env(SCAN_SYNC)] ? $env(SCAN_SYNC) : "all"}]
 
     if {[info exists env(SCAN_SYNC)]} {
-        set scan_sync_src "definida no ambiente"
+        set scan_sync_src "set in environment"
     } else {
-        set scan_sync_src "NAO definida, usando default 'all'"
+        set scan_sync_src "NOT set, using default 'all'"
     }
-    puts "INFO: SCAN_SYNC efetivo = '$SCAN_SYNC' (env $scan_sync_src)"
+    puts "INFO: Effective SCAN_SYNC = '$SCAN_SYNC' (env $scan_sync_src)"
 
     if {$SCAN_SYNC ni {all no2ff none}} {
-        puts "WARNING: SCAN_SYNC='$SCAN_SYNC' nao reconhecido (validos: all, no2ff, none) - usando default 'all'"
+        puts "WARNING: Unrecognized SCAN_SYNC='$SCAN_SYNC' (valid: all, no2ff, none) - using default 'all'"
         set SCAN_SYNC "all"
     }
 
     set pats {}
     if {$SCAN_SYNC eq "no2ff"} {
         set pats {*u_2ff_*sync_ff*}
-        puts "INFO: SCAN_SYNC=no2ff -> excluindo apenas sincronizadores 2FF: [llength $pats] padrao(oes)"
+        puts "INFO: SCAN_SYNC=no2ff -> excluding 2FF synchronizers only: [llength $pats] pattern(s)"
     } elseif {$SCAN_SYNC eq "none"} {
         set pats {*u_2ff_*sync_ff* *u_rst_*sync_ff* *u_afifo*gray_reg* *u_gray_*gray_ff*}
-        puts "INFO: SCAN_SYNC=none -> excluindo 2FF, reset sync, AFIFO gray e gray FF: [llength $pats] padrao(oes)"
+        puts "INFO: SCAN_SYNC=none -> excluding 2FF, reset sync, AFIFO gray, and gray FFs: [llength $pats] pattern(s)"
     } else {
-        puts "INFO: SCAN_SYNC='$SCAN_SYNC' -> nenhum padrao de exclusao aplicado (scan em todos os FFs)"
+        puts "INFO: SCAN_SYNC='$SCAN_SYNC' -> no exclusion patterns applied (scanning all FFs)"
     }
 
     if {[llength $pats] > 0} {
-        puts "INFO: padroes de exclusao de scan:"
+        puts "INFO: Scan exclusion patterns:"
         foreach p $pats {puts "INFO:   - $p"}
     }
 
@@ -95,7 +94,7 @@ if {$DFT} {
     set_case_analysis 0 [get_ports i_test_mode]
 }
 
-# Clock Gating - desabilita quando MIN_BITWIDTH == 0 (variante "nocg")
+# Clock Gating - disables when MIN_BITWIDTH == 0 (variant "nocg")
 if {$MIN_BITWIDTH > 0} {
     if {$DFT} {
         set cg_cell "LSGCPJIX1"
@@ -130,8 +129,9 @@ if {$SG_BITWIDTH > 0} {
     puts "INFO: self-gating DISABLED"
 }
 
-
 set_dft_configuration -connect_clock_gating enable
+
+# TODO: Still need to add the SAIF
 
 # FIRST SINTESYS
 compile_ultra -spg -no_autoungroup {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG {*}$SCAN_FLAG
@@ -152,7 +152,7 @@ if {$DFT} {
     insert_dft
 }
 
-# Reports pós compile
+# Post-compilation reports
 report_timing -delay_type max -max_paths 3 > $REPORTS_DIR/2_post_compile_timing.rpt
 report_qor > $REPORTS_DIR/2_post_compile_qor.rpt
 report_constraints -all_violators > $REPORTS_DIR/2_post_compile_constraints.rpt
@@ -172,7 +172,7 @@ if {$DFT} {
     report_dft_signal -view spec > $REPORTS_DIR/DFT_signals_spec.rpt
     report_clock_gating -ungated > $REPORTS_DIR/CG_report.rpt
 
-    # Fanout das portas de teste (antes do set_case_analysis)
+    # Fanout of test ports (before set_case_analysis)
     redirect -file $REPORTS_DIR/DFT_test_ports.rpt {
         foreach port {i_test_clk i_test_mode} {
             set p [get_ports -quiet $port]
@@ -194,7 +194,7 @@ if {$DFT} {
         }
     }
 
-    # Modo funcional para os relatorios de timing, area e potencia
+    # Functional mode for timing, area, and power reports
     set_case_analysis 0 [get_ports i_test_mode]
     set_case_analysis 0 [get_ports scan_en]
     set_case_analysis 0 [get_ports i_test_clk]
@@ -208,7 +208,7 @@ if {$DFT} {
 write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"
 
 
-# Reports pós incremental
+# Post-incremental reports
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance > $REPORTS_DIR/3_inc_compile_timing.rpt
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance
 report_qor > $REPORTS_DIR/3_inc_compile_qor.rpt
@@ -235,10 +235,7 @@ puts "INFO: sync pins: [sizeof_collection $ff1_clk] origem, [sizeof_collection $
 report_timing -from $ff1_clk -to $ff2_d -delay_type max -max_paths 32 > $REPORTS_DIR/3_sync_timing.rpt
 
 
-######################################################
-## Outputs
-######################################################
-
+# Outputs
 check_design
 write_file -format ddc -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.ddc
 write_file -format verilog -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.v

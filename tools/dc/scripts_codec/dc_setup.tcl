@@ -40,7 +40,6 @@ set CURRENT_RUN "$CURRENT_RUN_DIR/${VARIANT}"
 
 source "${SETUP_DIR}/setup_ihp.tcl"
 
-
 set_app_var compile_seqmap_propagate_high_effort false
 set_app_var enable_recovery_removal_arcs true
 
@@ -71,6 +70,9 @@ if {![file exists $work_path]} {
 # files to backup
 file copy "${DC_DIR}/scripts_codec" $SNAPSHOT_DIR/
 file copy "${RTL_DIR}" $SNAPSHOT_DIR/
+
+set_host_options -max_cores 16
+report_host_options
 
 puts ""
 puts "RUN NAME: $RUN_NAME"

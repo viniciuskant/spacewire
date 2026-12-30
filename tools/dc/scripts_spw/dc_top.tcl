@@ -3,13 +3,11 @@ set SCRIPTS_DIR "${DC_DIR}/scripts_spw"
 set PDK_CONFIG $::env(PDK_CONFIG)
 
 remove_design -all
-
-# Para ver melhor os conflitos de chaveamento
 saif_map -start
 
 source "${SCRIPTS_DIR}/dc_setup.tcl"
 
-# Executa os scripts
+# Executes the scripts
 set_svf "${OUTPUTS_DIR}/svf/${DESIGN}_netlist.svf"
 source "${SCRIPTS_DIR}/read.tcl"
 
