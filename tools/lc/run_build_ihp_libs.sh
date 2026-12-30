@@ -2,7 +2,7 @@
 set -e
 
 if [ -z "$PROJECT_ROOT" ]; then
-    echo "ERROR: Variáveis de ambiente não encontradas. Rode 'source setup.sh' na raiz do projeto primeiro!" >&2
+    echo "ERROR: Environment variables not found. Run 'source setup.sh' in the project root first!" >&2
     exit 1
 fi
 
@@ -18,7 +18,6 @@ export IOCELL_LEF="$PDK_BASE/ixc013g2_iocell/lef/ixc013g2_iocell_v5p8.lef"
 export STDCELL_DB="$PDK_BASE/ixc013g2ng_stdcell/db/ixc013g2ng_stdcell_slow_1p08V_125C.db" # TODO tem que seguir o do setup
 
 # SRAM CONFIGURATION
-# Somente macros utilizados pelo projeto
 export SRAM_MACROS="RM_IHPSG13_2P_256x32_c2_bm_bist"
 export SRAM_LEF_DIR="$SRAM_BASE/lef"
 export SRAM_DB_DIR="$SRAM_BASE/db"
@@ -43,7 +42,7 @@ export SRAM_NDM_DIR="$OUTPUT_DIR/ihp_sg13g2_sram_ndm"
 
 for f in "$TECH_LEF" "$STDCELL_LEF" "$IOCELL_LEF"; do
     if [ ! -f "$f" ]; then
-        echo "ERROR: Arquivo não encontrado: $f" >&2
+        echo "ERROR: File not found: $f" >&2
         exit 1
     fi
 done
@@ -53,11 +52,11 @@ for macro in $SRAM_MACROS; do
     lef="$SRAM_LEF_DIR/${macro}.lef"
 
     if [ ! -f "$lef" ]; then
-        echo "ERROR: SRAM LEF não encontrado: $lef" >&2
+        echo "ERROR: SRAM LEF not found: $lef" >&2
         exit 1
     fi
 
-    echo "SRAM configurada: $macro"
+    echo "config SRAM: $macro"
 
 done
 
@@ -74,34 +73,26 @@ mkdir -p "$OUTPUT_DIR"
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
 
-# Convert SRAM .lib files to .db
+# Library Conversion & Generation
+
+# Convert SRAM .lib files to Synopsys .db format
 lc_shell -f ../convert_srams.tcl
 
-# ####################################################################################
-# ####################################################################################
-
-
-# Generate Milkyway library and .tf file
+# Generate Milkyway libraries and technology file (.tf)
 Milkyway -tcl -nogui -galaxy -file ../gen_mw_techfile.tcl
-
-
 Milkyway -tcl -nogui -galaxy -file ../gen_mw_sram.tcl
 
-# ####################################################################################
-# ####################################################################################
-
-# Generate NDM library for Standard Cells + IO
+# Build NDM library for Standard Cells and IOs
 rm -rf stdcell_ws*
 rm -rf "$NDM_DIR"
 icc2_lm_shell -f ../build_ndm.tcl
 
-
-# Generate NDM library for SRAM
+# Build NDM library for SRAM macros
 rm -rf sram_ws*
 rm -rf "$SRAM_NDM_DIR"
 icc2_lm_shell -f ../build_ndm_sram.tcl
 
-
+# Summary
 echo ""
 echo "SRAM_MACROS  : $SRAM_MACROS"
 echo "SRAM_LEF_DIR : $SRAM_LEF_DIR"
