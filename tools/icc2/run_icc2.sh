@@ -3,7 +3,7 @@
 set -o pipefail
 
 if [ -z "${PROJECT_ROOT:-}" ] || [ -z "${ICC2_DIR:-}" ]; then
-    echo "ERROR: Variáveis de ambiente não encontradas. Rode 'source setup.sh' na raiz do projeto primeiro!" >&2
+    echo "ERROR: Environment variables not found. Run 'source setup.sh' in the project root first!" >&2
     exit 1
 fi
 
