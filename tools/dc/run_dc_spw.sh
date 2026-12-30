@@ -24,14 +24,17 @@ SWEEP_RUN_NAME="$(date +%Y%m%d_%H%M%S)"
 run_synthesis() {
     local N_PORTS="$1" MIN_BITWIDTH="$2" NUM_STAGES="$3" SG_BITWIDTH="$4" DFT="$5" SCAN_SYNC="$6" N_CHAINS="$7"
     local VARIANT
+
     if [ "$MIN_BITWIDTH" = "0" ]; then
         VARIANT="nocg"
     elif [ "$NUM_STAGES" = "1" ]; then
         VARIANT="mb${MIN_BITWIDTH}"
     else
-        VARIANT="mb${MIN_BITWIDTH}_s${NUM_STAGES}"
+        VARIANT="mb${MIN_BITWIDTH}_s${NUM_STAGES}_umem_s1"
     fi
+
     [ "$SG_BITWIDTH" != "0" ] && VARIANT="${VARIANT}_sg${SG_BITWIDTH}"
+
     [ "$DFT" = "1" ] && VARIANT="${VARIANT}_dft_${SCAN_SYNC}_ch${N_CHAINS}"
 
     export N_PORTS MIN_BITWIDTH NUM_STAGES SG_BITWIDTH DFT SCAN_SYNC VARIANT N_CHAINS

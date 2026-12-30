@@ -37,8 +37,11 @@ if {$DFT} {
         set_dft_signal -view existing_dft -type ScanClock -port $clk -timing {45 55}
     }
     set_dft_signal -view existing_dft -type Reset -port rstn -active_state 0
+    set_dft_signal -view spec -type Reset -port rstn -active_state 0
+
     set_dft_signal -view existing_dft -type TestMode -port i_test_mode -active_state 1
     set_dft_signal -view spec -type TestMode -port i_test_mode -active_state 1
+    
     set_dft_signal -view spec -type ScanEnable -port scan_en -active_state 1
     for {set i 0} {$i < $N_CHAINS} {incr i} {
         set_dft_signal -view spec -type ScanDataIn -port scan_in$i
@@ -89,28 +92,69 @@ if {$DFT} {
 
 # Clock Gating - disables when MIN_BITWIDTH == 0 (variant "nocg")
 if {$MIN_BITWIDTH > 0} {
+
     if {$DFT} {
         set cg_cell "LSGCPJIX1"
-        set cg_args [list -sequential_cell latch \
+
+        set cg_args [list \
+            -sequential_cell latch \
             -minimum_bitwidth $MIN_BITWIDTH \
             -num_stages $NUM_STAGES \
             -control_point before \
             -control_signal scan_enable \
             -positive_edge_logic "integrated:$cg_cell"]
+
     } else {
         set cg_cell "LGCPJIX1"
-        set cg_args [list -sequential_cell latch \
+
+        set cg_args [list \
+            -sequential_cell latch \
             -minimum_bitwidth $MIN_BITWIDTH \
             -num_stages $NUM_STAGES \
             -positive_edge_logic "integrated:$cg_cell"]
     }
+
+    # Enable instance-specific clock gating styles.
+    set power_cg_iscgs_enable true
+
+    # Global style: all instances use NUM_STAGES.
     set_clock_gating_style {*}$cg_args
+
+    # Local override: u_mem always uses one stage.
+    if {$NUM_STAGES > 1} {
+
+        set cg_mem_args [list \
+            -sequential_cell latch \
+            -minimum_bitwidth $MIN_BITWIDTH \
+            -num_stages 1 \
+            -positive_edge_logic "integrated:$cg_cell" \
+            -instances {u_mem u_tc}]
+
+        if {$DFT} {
+            lappend cg_mem_args \
+                -control_point before \
+                -control_signal scan_enable
+        }
+
+        set_clock_gating_style {*}$cg_mem_args
+
+        puts "INFO: GLOBAL clock gating stages = $NUM_STAGES"
+        puts "INFO: u_mem clock gating stages = 1"
+        puts "INFO: ICG cell = $cg_cell"
+
+    } else {
+
+        puts "INFO: clock gating stages = 1 (global)"
+    }
+
     set GATE_CLOCK_FLAG "-gate_clock"
-    puts "INFO: clock gating ENABLED (MIN_BITWIDTH=$MIN_BITWIDTH, DFT=$DFT, cell=$cg_cell)"
+
 } else {
+
     set GATE_CLOCK_FLAG ""
-    puts "INFO: clock gating DISABLED (variant=$VARIANT)"
+    puts "INFO: clock gating DISABLED"
 }
+
 
 # Self Clock Gating
 if {$SG_BITWIDTH > 0} {
@@ -121,7 +165,6 @@ if {$SG_BITWIDTH > 0} {
     set SELF_GATE_FLAG ""
     puts "INFO: self-gating DISABLED"
 }
-
 
 # SAIF
 read_saif -input ${VCS_DIR}/work/router_n${N_PORTS}_router_random_test.saif -instance_name router_top/dut -auto_map_names -verbose
