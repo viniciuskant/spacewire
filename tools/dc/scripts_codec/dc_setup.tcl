@@ -38,24 +38,8 @@ set SDC "$OUTPUTS_DIR/sdc"
 set CURRENT_RUN_DIR "$DC_DIR/current_run_codec/"
 set CURRENT_RUN "$CURRENT_RUN_DIR/${VARIANT}"
 
+source "${SETUP_DIR}/setup_ihp.tcl"
 
-# Seleciona o setup correspondente ou aborta com erro
-switch -exact $PDK_MACRO {
-    "SAED90" {
-        source "${SETUP_DIR}/setup_saed90.tcl"
-    }
-    "SAED32" {
-        source "${SETUP_DIR}/setup_saed32.tcl"
-    }
-    "IHP130" {
-        source "${SETUP_DIR}/setup_ihp.tcl"
-    }
-    default {
-        puts "ERROR: Invalid PDK_NAME '$current_pdk'."
-        puts "Valid options are: 'SAED90', 'SAED32', or 'IHP130'."
-        exit 1
-    }
-}
 
 set_app_var compile_seqmap_propagate_high_effort false
 set_app_var enable_recovery_removal_arcs true
