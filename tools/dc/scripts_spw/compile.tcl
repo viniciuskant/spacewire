@@ -122,7 +122,6 @@ if {$SG_BITWIDTH > 0} {
     puts "INFO: self-gating DISABLED"
 }
 
-set_dynamic_optimization true
 
 # SAIF
 read_saif -input ${VCS_DIR}/work/router_n${N_PORTS}_router_random_test.saif -instance_name router_top/dut -auto_map_names -verbose
@@ -139,6 +138,7 @@ report_saif -hier -rtl_saif -missing > $REPORTS_DIR/1_pre_compile_saif_missing.r
 # report_saif -hier -rtl_saif -missing > $REPORTS_DIR/1_pre_compile_saif_missing.rpt
 
 
+set_dynamic_optimization true
 set_dft_configuration -connect_clock_gating enable
 
 # Check Physical Guidance
@@ -221,14 +221,16 @@ report_qor > $REPORTS_DIR/3_inc_compile_qor.rpt
 report_power -verbose > $REPORTS_DIR/3_inc_compile_power.rpt
 
 report_constraints -all_violators > $REPORTS_DIR/3_inc_compile_constraints.rpt
+all_high_fanout -nets > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
+check_design > $REPORTS_DIR/3_inc_compile_check_design.rpt
+
 report_clock_gating > $REPORTS_DIR/3_inc_compile_clock_gating.rpt
 report_clock_gating -gated > $REPORTS_DIR/3_inc_compile_cg_gated.rpt
 report_clock_gating -ungated > $REPORTS_DIR/3_inc_compile_cg_ungated.rpt
 report_clock_gating -gating_elements -gated -ungated -verbose > $REPORTS_DIR/3_inc_compile_clock_gating_full.rpt
 report_self_gating -gated > $REPORTS_DIR/3_inc_compile_sg_gated.rpt
 report_self_gating -ungated > $REPORTS_DIR/3_inc_compile_sg_ungated.rpt
-all_high_fanout -nets > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
-check_design > $REPORTS_DIR/3_inc_compile_check_design.rpt
+
 
 # Datapath analysis
 analyze_datapath_extraction > $REPORTS_DIR/3_inc_compile_datapath_extraction.rpt

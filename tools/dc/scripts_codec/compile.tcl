@@ -73,7 +73,7 @@ if {$DFT} {
         set pats {*u_2ff_*sync_ff*}
         puts "INFO: SCAN_SYNC=no2ff -> excluding 2FF synchronizers only: [llength $pats] pattern(s)"
     } elseif {$SCAN_SYNC eq "none"} {
-        set pats {*u_2ff_*sync_ff* *u_rst_*sync_ff* *u_afifo*gray_reg* *u_gray_*gray_ff*}
+        set pats {*u_2ff_*sync_ff* *u_rst_*sync_ff* *u_afifo*/rq?_wgray_reg* *u_afifo*/wq?_rgray_reg* *u_gray_*/gray_ff?_reg*}
         puts "INFO: SCAN_SYNC=none -> excluding 2FF, reset sync, AFIFO gray, and gray FFs: [llength $pats] pattern(s)"
     } else {
         puts "INFO: SCAN_SYNC='$SCAN_SYNC' -> no exclusion patterns applied (scanning all FFs)"
@@ -129,9 +129,13 @@ if {$SG_BITWIDTH > 0} {
     puts "INFO: self-gating DISABLED"
 }
 
+# TODO: Still need to add the SAIF
+
+set_dynamic_optimization true
 set_dft_configuration -connect_clock_gating enable
 
-# TODO: Still need to add the SAIF
+# Check Physical Guidance
+compile_ultra -check_only -spg
 
 # FIRST SINTESYS
 compile_ultra -spg -no_autoungroup {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG {*}$SCAN_FLAG
@@ -162,6 +166,7 @@ check_design > $REPORTS_DIR/2_post_compile_check_design.rpt
 
 # Opt
 compile_ultra -incremental -spg -no_autoungroup {*}$SCAN_FLAG {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG
+optimize_netlist -area
 
 # DFT II
 if {$DFT} {
@@ -210,12 +215,19 @@ write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"
 
 # Post-incremental reports
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance > $REPORTS_DIR/3_inc_compile_timing.rpt
-report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance
 report_qor > $REPORTS_DIR/3_inc_compile_qor.rpt
-report_constraints -all_violators > $REPORTS_DIR/3_inc_compile_constraints.rpt
 report_power -verbose > $REPORTS_DIR/3_inc_compile_power.rpt
+
+report_constraints -all_violators > $REPORTS_DIR/3_inc_compile_constraints.rpt
 all_high_fanout -nets > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
 check_design > $REPORTS_DIR/3_inc_compile_check_design.rpt
+
+report_clock_gating > $REPORTS_DIR/3_inc_compile_clock_gating.rpt
+report_clock_gating -gated > $REPORTS_DIR/3_inc_compile_cg_gated.rpt
+report_clock_gating -ungated > $REPORTS_DIR/3_inc_compile_cg_ungated.rpt
+report_clock_gating -gating_elements -gated -ungated -verbose > $REPORTS_DIR/3_inc_compile_clock_gating_full.rpt
+report_self_gating -gated > $REPORTS_DIR/3_inc_compile_sg_gated.rpt
+report_self_gating -ungated > $REPORTS_DIR/3_inc_compile_sg_ungated.rpt
 
 # Datapath analysis
 analyze_datapath_extraction > $REPORTS_DIR/3_inc_compile_datapath_extraction.rpt
