@@ -14,6 +14,6 @@ foreach lib_file [glob $src_dir/*.lib] {
         continue
     }
     write_lib $name -format db -output $out_dir/$name.db
-    remove_lib $name    ;# free memory before the next one
+    remove_lib $name ;# free memory before the next one
 }
 exit

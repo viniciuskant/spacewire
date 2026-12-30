@@ -18,9 +18,9 @@ source "${CONSTRAINTS_DIR}/codec.tcl"
 source "${CONSTRAINTS_DIR}/top.tcl"
 
 set T_SYS_CLK $spw_clocks::T_SYS_CLK
-set T_TX_CLK  $spw_clocks::T_TX_CLK
-set T_RX_BIT  $spw_clocks::T_RX_BIT
-set T_RX_CLK  $spw_clocks::T_RX_CLK
+set T_TX_CLK $spw_clocks::T_TX_CLK
+set T_RX_BIT $spw_clocks::T_RX_BIT
+set T_RX_CLK $spw_clocks::T_RX_CLK
 
 spw_top::constraints
 check_timing

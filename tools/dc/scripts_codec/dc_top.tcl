@@ -14,9 +14,9 @@ source "${CONSTRAINTS_DIR}/clocks.tcl"
 source "${CONSTRAINTS_DIR}/codec.tcl"
 
 set T_SYS_CLK $spw_clocks::T_SYS_CLK
-set T_TX_CLK  $spw_clocks::T_TX_CLK
-set T_RX_BIT  $spw_clocks::T_RX_BIT
-set T_RX_CLK  $spw_clocks::T_RX_CLK
+set T_TX_CLK $spw_clocks::T_TX_CLK
+set T_RX_BIT $spw_clocks::T_RX_BIT
+set T_RX_CLK $spw_clocks::T_RX_CLK
 
 spw_clocks::create_clocks i_sys_clk i_tx_clk
 spw_codec::constraints "" clk_sys clk_tx i_D i_S o_D o_S

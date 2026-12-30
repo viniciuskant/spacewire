@@ -20,23 +20,23 @@ set N_CHAINS $::env(N_CHAINS)
 
 set PDK_MACRO $::env(PDK_MACRO)
 
-set VARIANT  $::env(VARIANT)
+set VARIANT $::env(VARIANT)
 set RUN_NAME $::env(RUN_NAME)
-set RUN_DIR  "${DC_DIR}/runs/codec/${RUN_NAME}/${VARIANT}"
+set RUN_DIR "${DC_DIR}/runs/codec/${RUN_NAME}/${VARIANT}"
 
 set DESIGN codec
 
 # output dir
-set REPORTS_DIR  "$RUN_DIR/reports/"
-set OUTPUTS_DIR  "$RUN_DIR/outputs"
-set WORK_DIR  "$RUN_DIR/work"
+set REPORTS_DIR "$RUN_DIR/reports/"
+set OUTPUTS_DIR "$RUN_DIR/outputs"
+set WORK_DIR "$RUN_DIR/work"
 set SNAPSHOT_DIR "$RUN_DIR/snapshots"
 set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
 set SDC "$OUTPUTS_DIR/sdc"
 
-set CURRENT_RUN_DIR  "$DC_DIR/current_run_codec/"
-set CURRENT_RUN      "$CURRENT_RUN_DIR/${VARIANT}"
+set CURRENT_RUN_DIR "$DC_DIR/current_run_codec/"
+set CURRENT_RUN "$CURRENT_RUN_DIR/${VARIANT}"
 
 
 # Seleciona o setup correspondente ou aborta com erro
@@ -86,7 +86,7 @@ if {![file exists $work_path]} {
 
 # files to backup
 file copy "${DC_DIR}/scripts_codec" $SNAPSHOT_DIR/
-file copy "${RTL_DIR}"        $SNAPSHOT_DIR/
+file copy "${RTL_DIR}" $SNAPSHOT_DIR/
 
 puts ""
 puts "RUN NAME: $RUN_NAME"

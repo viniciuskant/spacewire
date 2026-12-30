@@ -9,9 +9,9 @@ set OUTPUTS_DIR "$DC_DIR/current_run_spw/outputs"
 
 set TECH_FILE "$PDK_BASE_LIB/ihp_sg13g2_tech.tf"
 set NETLIST "$OUTPUTS_DIR/netlist/sw_top_netlist.v"
-set SDC     "$OUTPUTS_DIR/netlist/sw_top_netlist.sdc"
+set SDC "$OUTPUTS_DIR/netlist/sw_top_netlist.sdc"
 
-set NDM_STD  "$PDK_BASE_LIB/ihp_sg13g2_ndm"
+set NDM_STD "$PDK_BASE_LIB/ihp_sg13g2_ndm"
 set NDM_SRAM "$PDK_BASE_LIB/ihp_sg13g2_sram_ndm"
 
 if {[file exists "sw_top.dlib"]} {

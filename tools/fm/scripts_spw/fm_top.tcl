@@ -28,7 +28,7 @@ read_db $TARGET_LIBRARY
 read_db $GTECH_LIBRARY
 read_db $SYNTHETIC_LIBRARY
 if {[info exists SRAM_LIBRARY]} {
-    foreach db $SRAM_LIBRARY { read_db $db }
+    foreach db $SRAM_LIBRARY {read_db $db}
 }
 
 set synopsys_auto_setup true
@@ -74,7 +74,7 @@ match
 # report_svf_operation -status rejected -command constant
 # report_svf_operation -status rejected -command ungroup
 # ## Para analisar se os nomes batem
-# report_designs r:/WORK/* 
+# report_designs r:/WORK/*
 
 report_hdlin_mismatches
 
@@ -85,9 +85,9 @@ if {!$ok} {
 
 
 # 3) relatórios (sempre)
-report_status         > $REPORTS_DIR/formality_status.rpt
+report_status > $REPORTS_DIR/formality_status.rpt
 report_failing_points > $REPORTS_DIR/formality_failing.rpt
-report_aborted        > $REPORTS_DIR/formality_aborted.rpt
+report_aborted > $REPORTS_DIR/formality_aborted.rpt
 report_unmatched_points > $REPORTS_DIR/formality_unmatched.rpt
 
 exit

@@ -27,7 +27,7 @@ if {$DFT} {
 
     create_port -direction in scan_en
     for {set i 0} {$i < $N_CHAINS} {incr i} {
-        create_port -direction in  scan_in$i
+        create_port -direction in scan_in$i
         create_port -direction out scan_out$i
     }
 
@@ -36,12 +36,12 @@ if {$DFT} {
     foreach clk {clk_sys clk_tx i_test_clk} {
         set_dft_signal -view existing_dft -type ScanClock -port $clk -timing {45 55}
     }
-    set_dft_signal -view existing_dft -type Reset    -port rstn        -active_state 0
+    set_dft_signal -view existing_dft -type Reset -port rstn -active_state 0
     set_dft_signal -view existing_dft -type TestMode -port i_test_mode -active_state 1
-    set_dft_signal -view spec         -type TestMode -port i_test_mode -active_state 1
+    set_dft_signal -view spec -type TestMode -port i_test_mode -active_state 1
     set_dft_signal -view spec -type ScanEnable -port scan_en -active_state 1
     for {set i 0} {$i < $N_CHAINS} {incr i} {
-        set_dft_signal -view spec -type ScanDataIn  -port scan_in$i
+        set_dft_signal -view spec -type ScanDataIn -port scan_in$i
         set_dft_signal -view spec -type ScanDataOut -port scan_out$i
         set_scan_path chain$i -view spec -scan_data_in scan_in$i -scan_data_out scan_out$i
     }
@@ -73,23 +73,21 @@ if {$DFT} {
 
     if {[llength $pats] > 0} {
         puts "INFO: padroes de exclusao de scan:"
-        foreach p $pats { puts "INFO:   - $p" }
+        foreach p $pats {puts "INFO:   - $p"}
     }
 
     foreach p $pats {
         set c [get_cells -quiet -hierarchical -filter "full_name =~ $p"]
         puts "INFO: [sizeof_collection $c] cells excluded from scan ($p)"
-        if {[sizeof_collection $c] > 0} { set_scan_element false $c }
+        if {[sizeof_collection $c] > 0} {set_scan_element false $c}
     }
-
-
 } else {
     set SCAN_FLAG ""
     set_case_analysis 0 [get_ports i_test_mode]
 }
 
 
-# Clock Gating - desabilita quando MIN_BITWIDTH == 0 (variante "nocg")
+# Clock Gating - disables when MIN_BITWIDTH == 0 (variant "nocg")
 if {$MIN_BITWIDTH > 0} {
     if {$DFT} {
         set cg_cell "LSGCPJIX1"
@@ -131,7 +129,7 @@ read_saif -input ${VCS_DIR}/work/router_n${N_PORTS}_router_random_test.saif -ins
 report_saif > $REPORTS_DIR/1_pre_compile_saif.rpt
 report_saif -hier -rtl_saif -missing > $REPORTS_DIR/1_pre_compile_saif_missing.rpt
 
-# SAIF - Multiple operating scenarios (MELHORIA, NÂO FEITO AINDA)
+# SAIF - Multiple operating scenarios (TODO: NOT YET IMPLEMENTED)
 # merge_saif -input_list {
 #     -input ${VCS_DIR}/work/router_idle.saif                           -weight 80
 #     -input ${VCS_DIR}/rwork/outer_n${N_PORTS}_router_random_test.saif -weight 10
@@ -157,28 +155,27 @@ if {$DFT} {
     create_test_protocol
     write_test_protocol -output $REPORTS_DIR/DFT_protocol.spf
 
-    dft_drc -verbose      > $REPORTS_DIR/DFT_drc_pre.rpt
+    dft_drc -verbose > $REPORTS_DIR/DFT_drc_pre.rpt
     preview_dft -show all > $REPORTS_DIR/DFT_preview.rpt
 
     insert_dft
 }
 
 
-
 # Reports pós compile
 report_timing -delay_type max -max_paths 3 > $REPORTS_DIR/2_post_compile_timing.rpt
-report_qor                        > $REPORTS_DIR/2_post_compile_qor.rpt
-report_power       -verbose       > $REPORTS_DIR/2_post_compile_power.rpt
+report_qor > $REPORTS_DIR/2_post_compile_qor.rpt
+report_power -verbose > $REPORTS_DIR/2_post_compile_power.rpt
 
 report_constraints -all_violators > $REPORTS_DIR/2_post_compile_constraints.rpt
-report_clock_gating               > $REPORTS_DIR/2_post_compile_clock_gating.rpt
-report_clock_gating -gated        > $REPORTS_DIR/2_post_compile_cg_gated.rpt
-report_clock_gating -ungated      > $REPORTS_DIR/2_post_compile_cg_ungated.rpt
+report_clock_gating > $REPORTS_DIR/2_post_compile_clock_gating.rpt
+report_clock_gating -gated > $REPORTS_DIR/2_post_compile_cg_gated.rpt
+report_clock_gating -ungated > $REPORTS_DIR/2_post_compile_cg_ungated.rpt
 report_clock_gating -gating_elements -gated -ungated -verbose > $REPORTS_DIR/2_post_compile_clock_gating_full.rpt
-report_self_gating -gated         > $REPORTS_DIR/2_post_compile_sg_gated.rpt
-report_self_gating -ungated       > $REPORTS_DIR/2_post_compile_sg_ungated.rpt
-all_high_fanout -nets             > $REPORTS_DIR/2_post_compile_high_fanout.rpt
-check_design                      > $REPORTS_DIR/2_post_compile_check_design.rpt
+report_self_gating -gated > $REPORTS_DIR/2_post_compile_sg_gated.rpt
+report_self_gating -ungated > $REPORTS_DIR/2_post_compile_sg_ungated.rpt
+all_high_fanout -nets > $REPORTS_DIR/2_post_compile_high_fanout.rpt
+check_design > $REPORTS_DIR/2_post_compile_check_design.rpt
 
 set nets [get_nets -hierarchical *]
 get_switching_activity $nets > $REPORTS_DIR/2_post_compile_switching_activity.rpt
@@ -190,10 +187,10 @@ optimize_netlist -area
 
 # DFT II
 if {$DFT} {
-    dft_drc -coverage_estimate                     > $REPORTS_DIR/DFT_drc_post.rpt
-    dft_drc -verbose                               > $REPORTS_DIR/DFT_drc_post_verbose.rpt
+    dft_drc -coverage_estimate > $REPORTS_DIR/DFT_drc_post.rpt
+    dft_drc -verbose > $REPORTS_DIR/DFT_drc_post_verbose.rpt
     report_scan_path -view existing_dft -chain all > $REPORTS_DIR/DFT_scan_path.rpt
-    report_dft_signal -view existing_dft           > $REPORTS_DIR/DFT_signals.rpt
+    report_dft_signal -view existing_dft > $REPORTS_DIR/DFT_signals.rpt
 
     redirect -file $REPORTS_DIR/DFT_test_ports.rpt {
         foreach port {i_test_clk i_test_mode} {
@@ -220,24 +217,24 @@ write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"
 
 # Reports pós incremental
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance > $REPORTS_DIR/3_inc_compile_timing.rpt
-report_qor                        > $REPORTS_DIR/3_inc_compile_qor.rpt
-report_power       -verbose       > $REPORTS_DIR/3_inc_compile_power.rpt
+report_qor > $REPORTS_DIR/3_inc_compile_qor.rpt
+report_power -verbose > $REPORTS_DIR/3_inc_compile_power.rpt
 
 report_constraints -all_violators > $REPORTS_DIR/3_inc_compile_constraints.rpt
-report_clock_gating               > $REPORTS_DIR/3_inc_compile_clock_gating.rpt
-report_clock_gating -gated        > $REPORTS_DIR/3_inc_compile_cg_gated.rpt
-report_clock_gating -ungated      > $REPORTS_DIR/3_inc_compile_cg_ungated.rpt
+report_clock_gating > $REPORTS_DIR/3_inc_compile_clock_gating.rpt
+report_clock_gating -gated > $REPORTS_DIR/3_inc_compile_cg_gated.rpt
+report_clock_gating -ungated > $REPORTS_DIR/3_inc_compile_cg_ungated.rpt
 report_clock_gating -gating_elements -gated -ungated -verbose > $REPORTS_DIR/3_inc_compile_clock_gating_full.rpt
-report_self_gating -gated         > $REPORTS_DIR/3_inc_compile_sg_gated.rpt
-report_self_gating -ungated       > $REPORTS_DIR/3_inc_compile_sg_ungated.rpt
-all_high_fanout -nets             > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
-check_design                      > $REPORTS_DIR/3_inc_compile_check_design.rpt
+report_self_gating -gated > $REPORTS_DIR/3_inc_compile_sg_gated.rpt
+report_self_gating -ungated > $REPORTS_DIR/3_inc_compile_sg_ungated.rpt
+all_high_fanout -nets > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
+check_design > $REPORTS_DIR/3_inc_compile_check_design.rpt
 
 # Datapath analysis
-analyze_datapath_extraction       > $REPORTS_DIR/3_inc_compile_datapath_extraction.rpt
-report_port                       > $REPORTS_DIR/3_report_port.rpt
-report_area -hierarchy            > $REPORTS_DIR/3_inc_compile_area_full.rpt
-report_power -hierarchy           > $REPORTS_DIR/3_inc_compile_power_full.rpt
+analyze_datapath_extraction > $REPORTS_DIR/3_inc_compile_datapath_extraction.rpt
+report_port > $REPORTS_DIR/3_report_port.rpt
+report_area -hierarchy > $REPORTS_DIR/3_inc_compile_area_full.rpt
+report_power -hierarchy > $REPORTS_DIR/3_inc_compile_power_full.rpt
 
 
 # Sync Report
@@ -245,7 +242,7 @@ set ff1 [get_cells -quiet -hierarchical -filter "full_name =~ *u_2ff_*sync_ff1_r
 set ff2 [get_cells -quiet -hierarchical -filter "full_name =~ *u_2ff_*sync_ff2_reg*"]
 
 set ff1_clk [get_pins -quiet -of_objects $ff1 -filter "name == C"]
-set ff2_d   [get_pins -quiet -of_objects $ff2 -filter "name == D"]
+set ff2_d [get_pins -quiet -of_objects $ff2 -filter "name == D"]
 
 puts "INFO: sync pins: [sizeof_collection $ff1_clk] origem, [sizeof_collection $ff2_d] destino"
 report_timing -from $ff1_clk -to $ff2_d -delay_type max -max_paths 32 > $REPORTS_DIR/3_sync_timing.rpt
@@ -259,5 +256,5 @@ write_sdc ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.sdc
 
 if {$DFT} {
     write_test_protocol -output ${OUTPUTS_DIR}/netlist/${DESIGN}.spf
-    write_scan_def      -output ${OUTPUTS_DIR}/netlist/${DESIGN}.scandef
+    write_scan_def -output ${OUTPUTS_DIR}/netlist/${DESIGN}.scandef
 }

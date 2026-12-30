@@ -1,6 +1,6 @@
-set tech_tf      $::env(TECH_LEF)
+set tech_tf $::env(TECH_LEF)
 set sram_lef_dir $::env(SRAM_LEF_DIR)
-set sram_mw_lib  $::env(SRAM_MW_LIB)
+set sram_mw_lib $::env(SRAM_MW_LIB)
 
 file delete -force $sram_mw_lib
 

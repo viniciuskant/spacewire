@@ -26,9 +26,9 @@ set STD_LIB_PATH $PDK_BASE/ixc013g2ng_stdcell/db
 set_app_var search_path [concat $search_path "." $STD_LIB_PATH $LIB_IO_PATH $RTL_DIR]
 
 # library settings: the .db resolves the cells instantiated in rx_ds_fe (u_xor, u_buf)
-set target_library      $STD_LIB_PATH/ixc013g2ng_stdcell_slow_1p08V_125C.db     ;#slow
-set synthetic_library   "dw_foundation.sldb"
-set iopad_library       $LIB_IO_PATH/ixc013g2_iocell_slow_1p08V_3p0V_125C.db   ;#slow
+set target_library $STD_LIB_PATH/ixc013g2ng_stdcell_slow_1p08V_125C.db ;#slow
+set synthetic_library "dw_foundation.sldb"
+set iopad_library $LIB_IO_PATH/ixc013g2_iocell_slow_1p08V_3p0V_125C.db ;#slow
 
 set_app_var link_library "* $target_library $synthetic_library $iopad_library"
 
@@ -55,10 +55,10 @@ read_sdc "${CDC_DIR}/codec_cdc.sdc"
 # tags i_tick, i_link_start, i_auto_start and i_link_disable as sync resets.
 # i_sys_rstn / i_tx_rstn come from reset_sync at the top, one per domain.
 create_reset -name rst_sys -sense low [get_ports i_sys_rstn]
-create_reset -name rst_tx  -sense low [get_ports i_tx_rstn]
+create_reset -name rst_tx -sense low [get_ports i_tx_rstn]
 # functional RX reset: a clk_sys flop driving the async resets of the rx_clk
 # domain. It can't be synchronized (rx_clk stops when the line is silent).
-create_reset -name rst_rx  -sense low [get_pins u_rx/rx_rstn_func/Q]
+create_reset -name rst_rx -sense low [get_pins u_rx/rx_rstn_func/Q]
 
 # check the rst_rx crossing too (RDC skips asynchronous paths by default)
 configure_rdc_corrupt -report_rdc_on_cdc true

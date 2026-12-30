@@ -55,9 +55,9 @@ if {!$ok} {
 }
 
 # 3) relatórios (sempre)
-report_status         > $REPORTS_DIR/formality_status.rpt
+report_status > $REPORTS_DIR/formality_status.rpt
 report_failing_points > $REPORTS_DIR/formality_failing.rpt
-report_aborted        > $REPORTS_DIR/formality_aborted.rpt
+report_aborted > $REPORTS_DIR/formality_aborted.rpt
 report_unmatched_points > $REPORTS_DIR/formality_unmatched.rpt
 
 # exit

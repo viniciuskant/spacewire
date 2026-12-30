@@ -22,22 +22,22 @@ set N_CHAINS $::env(N_CHAINS)
 
 set PDK_MACRO $::env(PDK_MACRO)
 
-set VARIANT  $::env(VARIANT)
+set VARIANT $::env(VARIANT)
 set RUN_NAME $::env(RUN_NAME)
-set RUN_DIR  "${DC_DIR}/runs/spw_N_PORTS_${N_PORTS}/${RUN_NAME}/${VARIANT}"
+set RUN_DIR "${DC_DIR}/runs/spw_N_PORTS_${N_PORTS}/${RUN_NAME}/${VARIANT}"
 
 set DESIGN sw_top
 
-set REPORTS_DIR  "$RUN_DIR/reports"
-set OUTPUTS_DIR  "$RUN_DIR/outputs"
-set WORK_DIR  "$RUN_DIR/work"
+set REPORTS_DIR "$RUN_DIR/reports"
+set OUTPUTS_DIR "$RUN_DIR/outputs"
+set WORK_DIR "$RUN_DIR/work"
 set SNAPSHOT_DIR "$RUN_DIR/snapshots"
 set NETLIST "$OUTPUTS_DIR/netlist"
 set SVF "$OUTPUTS_DIR/svf"
 
-set CURRENT_RUN_DIR  "$DC_DIR/current_run_spw/"
+set CURRENT_RUN_DIR "$DC_DIR/current_run_spw/"
 set CURRENT_RUN_BASE "$CURRENT_RUN_DIR/N_PORTS_${N_PORTS}"
-set CURRENT_RUN      "$CURRENT_RUN_BASE/${VARIANT}"
+set CURRENT_RUN "$CURRENT_RUN_BASE/${VARIANT}"
 
 
 # Seleciona o setup correspondente ou aborta com erro
@@ -87,7 +87,7 @@ if {![file exists $work_path]} {
 
 # files to backup
 file copy "${DC_DIR}/scripts_spw" $SNAPSHOT_DIR/
-file copy "${RTL_DIR}"        $SNAPSHOT_DIR/
+file copy "${RTL_DIR}" $SNAPSHOT_DIR/
 
 set_host_options -max_cores 16
 report_host_options

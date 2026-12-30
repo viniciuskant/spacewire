@@ -26,7 +26,7 @@ if {$DFT} {
 
     create_port -direction in scan_en
     for {set i 0} {$i < $N_CHAINS} {incr i} {
-        create_port -direction in  scan_in$i
+        create_port -direction in scan_in$i
         create_port -direction out scan_out$i
     }
 
@@ -43,14 +43,14 @@ if {$DFT} {
             set_dft_signal -view existing_dft -type ScanClock -port $clk -timing {45 55}
         }
         set_dft_signal -view existing_dft -type Reset -port i_sys_rstn -active_state 0
-        set_dft_signal -view existing_dft -type Reset -port i_tx_rstn  -active_state 0
+        set_dft_signal -view existing_dft -type Reset -port i_tx_rstn -active_state 0
     }
 
     set_dft_signal -view existing_dft -type TestMode -port i_test_mode -active_state 1
-    set_dft_signal -view spec         -type TestMode -port i_test_mode -active_state 1
+    set_dft_signal -view spec -type TestMode -port i_test_mode -active_state 1
     set_dft_signal -view spec -type ScanEnable -port scan_en -active_state 1
     for {set i 0} {$i < $N_CHAINS} {incr i} {
-        set_dft_signal -view spec -type ScanDataIn  -port scan_in$i
+        set_dft_signal -view spec -type ScanDataIn -port scan_in$i
         set_dft_signal -view spec -type ScanDataOut -port scan_out$i
         set_scan_path chain$i -view spec -scan_data_in scan_in$i -scan_data_out scan_out$i
     }
@@ -82,15 +82,14 @@ if {$DFT} {
 
     if {[llength $pats] > 0} {
         puts "INFO: padroes de exclusao de scan:"
-        foreach p $pats { puts "INFO:   - $p" }
+        foreach p $pats {puts "INFO:   - $p"}
     }
 
     foreach p $pats {
         set c [get_cells -quiet -hierarchical -filter "full_name =~ $p"]
         puts "INFO: [sizeof_collection $c] cells excluded from scan ($p)"
-        if {[sizeof_collection $c] > 0} { set_scan_element false $c }
+        if {[sizeof_collection $c] > 0} {set_scan_element false $c}
     }
-
 } else {
     set SCAN_FLAG ""
     set_case_analysis 0 [get_ports i_test_mode]
@@ -147,7 +146,7 @@ if {$DFT} {
     create_test_protocol
     write_test_protocol -output $REPORTS_DIR/DFT_protocol.spf
 
-    dft_drc -verbose      > $REPORTS_DIR/DFT_drc_pre.rpt
+    dft_drc -verbose > $REPORTS_DIR/DFT_drc_pre.rpt
     preview_dft -show all > $REPORTS_DIR/DFT_preview.rpt
 
     insert_dft
@@ -155,23 +154,23 @@ if {$DFT} {
 
 # Reports pós compile
 report_timing -delay_type max -max_paths 3 > $REPORTS_DIR/2_post_compile_timing.rpt
-report_qor                        > $REPORTS_DIR/2_post_compile_qor.rpt
+report_qor > $REPORTS_DIR/2_post_compile_qor.rpt
 report_constraints -all_violators > $REPORTS_DIR/2_post_compile_constraints.rpt
-report_power       -verbose       > $REPORTS_DIR/2_post_compile_power.rpt
-all_high_fanout -nets             > $REPORTS_DIR/2_post_compile_high_fanout.rpt
-check_design                      > $REPORTS_DIR/2_post_compile_check_design.rpt
+report_power -verbose > $REPORTS_DIR/2_post_compile_power.rpt
+all_high_fanout -nets > $REPORTS_DIR/2_post_compile_high_fanout.rpt
+check_design > $REPORTS_DIR/2_post_compile_check_design.rpt
 
 # Opt
 compile_ultra -incremental -spg -no_autoungroup {*}$SCAN_FLAG {*}$GATE_CLOCK_FLAG {*}$SELF_GATE_FLAG
 
 # DFT II
 if {$DFT} {
-    dft_drc -coverage_estimate                     > $REPORTS_DIR/DFT_drc_post.rpt
-    dft_drc -verbose                               > $REPORTS_DIR/DFT_drc_post_verbose.rpt
+    dft_drc -coverage_estimate > $REPORTS_DIR/DFT_drc_post.rpt
+    dft_drc -verbose > $REPORTS_DIR/DFT_drc_post_verbose.rpt
     report_scan_path -view existing_dft -chain all > $REPORTS_DIR/DFT_scan_path.rpt
-    report_dft_signal -view existing_dft           > $REPORTS_DIR/DFT_signals.rpt
-    report_dft_signal -view spec                   > $REPORTS_DIR/DFT_signals_spec.rpt
-    report_clock_gating -ungated                   > $REPORTS_DIR/CG_report.rpt
+    report_dft_signal -view existing_dft > $REPORTS_DIR/DFT_signals.rpt
+    report_dft_signal -view spec > $REPORTS_DIR/DFT_signals_spec.rpt
+    report_clock_gating -ungated > $REPORTS_DIR/CG_report.rpt
 
     # Fanout das portas de teste (antes do set_case_analysis)
     redirect -file $REPORTS_DIR/DFT_test_ports.rpt {
@@ -212,25 +211,25 @@ write_qor_data -label compile_incr -output "$RUN_DIR/qor_data"
 # Reports pós incremental
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance > $REPORTS_DIR/3_inc_compile_timing.rpt
 report_timing -delay_type max -max_paths 3 -input_pins -nets -transition_time -capacitance
-report_qor                        > $REPORTS_DIR/3_inc_compile_qor.rpt
+report_qor > $REPORTS_DIR/3_inc_compile_qor.rpt
 report_constraints -all_violators > $REPORTS_DIR/3_inc_compile_constraints.rpt
-report_power       -verbose       > $REPORTS_DIR/3_inc_compile_power.rpt
-all_high_fanout -nets             > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
-check_design                      > $REPORTS_DIR/3_inc_compile_check_design.rpt
+report_power -verbose > $REPORTS_DIR/3_inc_compile_power.rpt
+all_high_fanout -nets > $REPORTS_DIR/3_inc_compile_high_fanout.rpt
+check_design > $REPORTS_DIR/3_inc_compile_check_design.rpt
 
 # Datapath analysis
-analyze_datapath_extraction       > $REPORTS_DIR/3_inc_compile_datapath_extraction.rpt
+analyze_datapath_extraction > $REPORTS_DIR/3_inc_compile_datapath_extraction.rpt
 
-report_port                       > $REPORTS_DIR/3_inc_compile_port.rpt
-report_area -hierarchy            > $REPORTS_DIR/3_inc_compile_area_full.rpt
-report_power -hierarchy           > $REPORTS_DIR/3_inc_compile_power_full.rpt
+report_port > $REPORTS_DIR/3_inc_compile_port.rpt
+report_area -hierarchy > $REPORTS_DIR/3_inc_compile_area_full.rpt
+report_power -hierarchy > $REPORTS_DIR/3_inc_compile_power_full.rpt
 
 # Sync Report
 set ff1 [get_cells -quiet -hierarchical -filter "full_name =~ *u_2ff_*sync_ff1_reg*"]
 set ff2 [get_cells -quiet -hierarchical -filter "full_name =~ *u_2ff_*sync_ff2_reg*"]
 
 set ff1_clk [get_pins -quiet -of_objects $ff1 -filter "name == C"]
-set ff2_d   [get_pins -quiet -of_objects $ff2 -filter "name == D"]
+set ff2_d [get_pins -quiet -of_objects $ff2 -filter "name == D"]
 
 puts "INFO: sync pins: [sizeof_collection $ff1_clk] origem, [sizeof_collection $ff2_d] destino"
 report_timing -from $ff1_clk -to $ff2_d -delay_type max -max_paths 32 > $REPORTS_DIR/3_sync_timing.rpt
@@ -244,4 +243,3 @@ check_design
 write_file -format ddc -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.ddc
 write_file -format verilog -hierarchy -output ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.v
 write_sdc ${OUTPUTS_DIR}/netlist/${DESIGN}_netlist.sdc
-

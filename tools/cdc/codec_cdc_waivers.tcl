@@ -27,10 +27,10 @@ waive_conv rx_activity "u_rx/u_mon/activity" "OR of two Gray counter deltas: a o
 # (20 clk_sys cycles) after the NULL, against a sync skew of one cycle.
 
 set FSM_WHY "Sticky RX flags: during start-up (10 Mbit/s) events are at least 20 clk_sys cycles apart, sync skew is one cycle"
-waive_conv fsm_next_state  "u_fsm/next_state*"  $FSM_WHY
-waive_conv fsm_timer_clear "u_fsm/timer_clear"  $FSM_WHY
-waive_conv rx_tick         "u_rx/o_tick"        $FSM_WHY
-waive_conv rx_credit_err   "u_rx/u_bufwr/o_rx_credit_err" $FSM_WHY
+waive_conv fsm_next_state "u_fsm/next_state*" $FSM_WHY
+waive_conv fsm_timer_clear "u_fsm/timer_clear" $FSM_WHY
+waive_conv rx_tick "u_rx/o_tick" $FSM_WHY
+waive_conv rx_credit_err "u_rx/u_bufwr/o_rx_credit_err" $FSM_WHY
 
 # ---- TX bit rate: use_run_rate (link_run) rises long after tx_enable and both
 # fall together when the link leaves Run

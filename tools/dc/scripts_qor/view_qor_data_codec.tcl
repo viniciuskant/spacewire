@@ -1,6 +1,6 @@
-set base  "current_run_codec/"
-set out   "./results_qor/qor/codec/"
-set runs  [list mb4_s2_dft_no2ff  mb4_s2_sg1_dft_no2ff	mb4_s2_sg2_dft_no2ff  mb4_s2_sg3_dft_no2ff]
+set base "current_run_codec/"
+set out "./results_qor/qor/codec/"
+set runs [list mb4_s2_dft_no2ff mb4_s2_sg1_dft_no2ff mb4_s2_sg2_dft_no2ff mb4_s2_sg3_dft_no2ff]
 
 # backup
 set bkp_root "./results_qor/backup/codec"
@@ -13,7 +13,7 @@ foreach r $runs {
         puts "ERRO: nao encontrei $src"
         exit 1
     }
-    if {[file exists $dst]} { file delete -force -- $dst }
+    if {[file exists $dst]} {file delete -force -- $dst}
     puts "INFO: backup $src -> $dst"
     exec cp -rL -- $src $dst
 }
