@@ -30,6 +30,7 @@ module tb_codec_link;
 
     codec u_a (
         .i_sys_clk(clk_sys), .i_tx_clk(clk_tx), .i_sys_rstn(rst_n), .i_tx_rstn(rst_n),
+        .i_test_mode(1'b0), .i_test_clk(1'b0),
         .i_D(d_ba), .i_S(s_ba), .o_D(d_ab), .o_S(s_ab),
         .i_tx_wr(tx_wr[0]), .i_tx_wdata(tx_wdata[0]), .o_tx_full(tx_full[0]),
         .i_rx_rd(rx_rd[0]), .o_rx_rdata(rx_rdata[0]), .o_rx_valid(rx_valid[0]),
@@ -41,6 +42,7 @@ module tb_codec_link;
 
     codec u_b (
         .i_sys_clk(clk_sys), .i_tx_clk(clk_tx), .i_sys_rstn(rst_n), .i_tx_rstn(rst_n),
+        .i_test_mode(1'b0), .i_test_clk(1'b0),
         .i_D(d_ab), .i_S(s_ab), .o_D(d_ba), .o_S(s_ba),
         .i_tx_wr(tx_wr[1]), .i_tx_wdata(tx_wdata[1]), .o_tx_full(tx_full[1]),
         .i_rx_rd(rx_rd[1]), .o_rx_rdata(rx_rdata[1]), .o_rx_valid(rx_valid[1]),

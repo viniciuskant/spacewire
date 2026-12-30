@@ -150,7 +150,11 @@ module tb_sw_top;
         .i_S(spw_s_i),
 
         .o_D(spw_d_o),
-        .o_S(spw_s_o)
+        .o_S(spw_s_o),
+
+        // DFT: functional mode
+        .i_test_mode(1'b0),
+        .i_test_clk(1'b0)
     );
 
     // Codec 1: transmissor externo da porta 1
@@ -164,6 +168,10 @@ module tb_sw_top;
 
         .i_sys_rstn(rst_sys_n),
         .i_tx_rstn(rst_tx_n),
+
+        // DFT: functional mode
+        .i_test_mode(1'b0),
+        .i_test_clk(1'b0),
 
         // RX: DUT porta 1 -> codec externo
         .i_D(spw_d_o[1]),
@@ -212,6 +220,10 @@ module tb_sw_top;
 
         .i_sys_rstn(rst_sys_n),
         .i_tx_rstn(rst_tx_n),
+
+        // DFT: functional mode
+        .i_test_mode(1'b0),
+        .i_test_clk(1'b0),
 
         // RX: DUT porta 4 -> codec monitor
         .i_D(spw_d_o[4]),
