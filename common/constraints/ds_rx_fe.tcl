@@ -1,8 +1,10 @@
 namespace eval ds_rx_fe {
     variable XOR_INST u_xor
+    variable DLY_INST u_dly
     variable MUX_INST u_clk_mux
     variable BUF_INST u_buf
     variable XOR_OUT Q
+    variable DLY_OUT Q
     variable MUX_OUT Q
     variable BUF_OUT Q
     variable D_POS d_pos_reg
@@ -62,12 +64,13 @@ namespace eval ds_rx_fe {
         # the FE, so a clock on the FE's o_rx_clk port would not reach them.
         create_clock -name $clk -period $T_RX_CLK [get_pins ${pfx}${BUF_INST}/${BUF_OUT}]
 
-        # pad -> XOR -> test clock MUX -> BUF output (estimates, made before the MUX was
-        # added). Measure the cells with report_delay_calculation on u_xor, u_clk_mux
-        # (IN0 -> Q) and u_buf: -early from the fast corner (it sets the condition 1
-        # margin), -late from the slow one.
-        set_clock_latency -source -early 0.30 [get_clocks $clk]
-        set_clock_latency -source -late  0.45 [get_clocks $clk]
+        # pad -> XOR -> DLY1 -> test clock MUX -> BUF output (estimates). The first
+        # estimates (0.30/0.45) predate the MUX; the DLY1JIX1 datasheet delay is added
+        # on top (fast 0.31, slow 0.75). Measure the cells with report_delay_calculation
+        # on u_xor, u_dly, u_clk_mux (IN0 -> Q) and u_buf: -early from the fast corner
+        # (it sets the condition 1 margin), -late from the slow one.
+        set_clock_latency -source -early 0.61 [get_clocks $clk]
+        set_clock_latency -source -late  1.20 [get_clocks $clk]
 
         # same edge: jitter only. Condition 1 is a same-edge check (the edge that carries the
         # data also clocks it), so the link skew must not be added here. Rise to rise could
@@ -106,14 +109,16 @@ namespace eval ds_rx_fe {
     # Directives for Design Compiler
     proc impl {fe} {
         variable XOR_INST; variable XOR_OUT;
+        variable DLY_INST; variable DLY_OUT;
         variable MUX_INST; variable MUX_OUT;
         variable BUF_INST;
         lassign [paths $fe] fe pfx
 
-        # Don't touch the XOR, test clock MUX and BUF cells, nor the nets between them:
-        # their delays are the RX clock source latency
-        set_dont_touch [get_cells [list ${pfx}${XOR_INST} ${pfx}${MUX_INST} ${pfx}${BUF_INST}]]
+        # Don't touch the XOR, delay, test clock MUX and BUF cells, nor the nets between
+        # them: their delays are the RX clock source latency
+        set_dont_touch [get_cells [list ${pfx}${XOR_INST} ${pfx}${DLY_INST} ${pfx}${MUX_INST} ${pfx}${BUF_INST}]]
         set_dont_touch [get_nets -of_objects [get_pins ${pfx}${XOR_INST}/$XOR_OUT]]
+        set_dont_touch [get_nets -of_objects [get_pins ${pfx}${DLY_INST}/$DLY_OUT]]
         set_dont_touch [get_nets -of_objects [get_pins ${pfx}${MUX_INST}/$MUX_OUT]]
 
         if {$fe ne ""} {

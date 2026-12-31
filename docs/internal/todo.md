@@ -2,18 +2,17 @@
 
 ## Synthesis constraints (next DC run)
 
-- [ ] **RX clock source latency** (`common/constraints/ds_rx_fe.tcl`). The 0.30/0.45 ns
-      `set_clock_latency -source` values are estimates of pad -> `u_xor` -> `u_buf/Q`, made
-      before the test clock mux `u_clk_mux` was added between them. Replace them with measured
-      cell delays (`report_delay_calculation` on `u_xor`, `u_clk_mux` IN0 -> Q and `u_buf`)
-      plus a pad estimate: `-early` from the fast corner, `-late` from the slow one.
+- [ ] **RX clock source latency** (`common/constraints/ds_rx_fe.tcl`). The 0.61/1.20 ns
+      `set_clock_latency -source` values are the old pad -> `u_xor` -> `u_buf/Q` estimates
+      (0.30/0.45, made before `u_clk_mux` was added) plus the `DLY1JIX1` datasheet delay. Replace
+      them with measured cell delays (`report_delay_calculation` on `u_xor`, `u_dly`, `u_clk_mux`
+      IN0 -> Q and `u_buf`) plus a pad estimate: `-early` from the fast corner, `-late` from the slow one.
       `-early` sets the condition 1 margin.
 - [ ] **Condition 1 margin and delay cell** (`rtl/codec/rx/rx_ds_fe.sv`). Read the slack of
       `report_timing -from [get_ports {i_D[1]}] -to [get_pins $fe/d_pos_reg/D]` (and `d_neg_reg`)
-      with `-path_type full_clock_expanded`. If the margin is too small, add a `dont_touch`
-      library delay cell between `u_xor` and `u_buf` (`get_lib_cells */*DL*` lists them),
-      model it in `tests/models/ihp_cells.sv`, add it to `ds_rx_fe::impl`, and add its
-      delay to the source latency. Bounds: L_D > d + t_setup (fast corner) and
+      with `-path_type full_clock_expanded`. `DLY1JIX1` (`u_dly`, between `u_xor` and `u_clk_mux`)
+      was added from datasheet estimates (fast 0.31-0.34 ns, slow 0.75 ns): confirm the margin, and
+      remove it if the slack is comfortable without it, or check condition 2 if it is too long. Bounds: L_D > d + t_setup (fast corner) and
       max(L_D, L_S) + t_hold < d + T_bit - skew (about 2.7 ns).
 - [ ] **D/S output window** (`common/constraints/codec.tcl`). The checked window is
       [`t_min` + 0.05, `t_max` - 0.20] = [0.15, 0.60] ns after the clock uncertainty. `t_max` was
