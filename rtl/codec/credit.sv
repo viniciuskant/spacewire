@@ -83,7 +83,6 @@ default disable iff (!i_sys_rstn);
 
 a_rx_credit: assert property (rx_credit <= MAX_CREDITS);
 a_rx_fifo: assert property (rx_credit != 0 |-> rx_credit + i_rx_fifo_count <= FIFO_DEPTH - 1);
-a_tx_credit: assert property (tx_credit <= MAX_CREDITS);
 // tx_credit may hold a bad value at maximum one cycle after an overflow
 a_tx_credit_bad: assert property (!$past(o_credit_error) |-> tx_credit <= MAX_CREDITS);
 // The FSM must leave connecting/run on the edge that samples the error

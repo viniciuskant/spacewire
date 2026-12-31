@@ -16,9 +16,9 @@
       delay to the source latency. Bounds: L_D > d + t_setup (fast corner) and
       max(L_D, L_S) + t_hold < d + T_bit - skew (about 2.7 ns).
 - [ ] **D/S output window** (`common/constraints/codec.tcl`). The checked window is
-      [`t_min` + 0.05, `t_max` - 0.20] = [0.15, 0.30] ns after the clock uncertainty.
-      Confirm the latest `o_D`/`o_S` arrival (`report_timing -to [get_ports {o_D* o_S*}] -delay_type max`)
-      is below 0.30 ns, otherwise widen `t_max`.
+      [`t_min` + 0.05, `t_max` - 0.20] = [0.15, 0.60] ns after the clock uncertainty. `t_max` was
+      raised from 0.5 to 0.8 ns because the output flop alone takes 0.49 ns. Confirm the latest
+      `o_D`/`o_S` arrival (`report_timing -to [get_ports {o_D* o_S*}] -delay_type max`) is below 0.60 ns.
 - [ ] **`max_fanout`**: 266 nets at fanout 10 against the library default of 8. Either
       `set_max_fanout 16 [current_design]` in `top.tcl` or leave it to DC/P&R buffering.
 - [ ] **`check_timing`**: review its output. `i_S[*]` without input delay is expected
