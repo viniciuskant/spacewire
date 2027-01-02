@@ -89,6 +89,19 @@ if {$DFT} {
     set_case_analysis 0 [get_ports i_test_mode]
 }
 
+set one_stage {u_mem u_tc}
+if {$MIN_BITWIDTH == 3} {
+    for {set i 0} {$i <= 4} {incr i} {lappend one_stage "g_port\[$i\].u_in"}
+    for {set i 1} {$i <= 4} {incr i} {lappend one_stage "g_codec\[$i\].u_codec/u_rx/u_dec"}
+} elseif {$MIN_BITWIDTH == 6} {
+    lappend one_stage u_port0/u_tx_fifo u_port0/u_rx_fifo
+} elseif {$MIN_BITWIDTH == 8} {
+    lappend one_stage u_port0/u_tx_fifo u_port0/u_rx_fifo
+    for {set i 1} {$i <= 4} {incr i} {
+        lappend one_stage "g_codec\[$i\].u_codec/u_tx_buf" "g_codec\[$i\].u_codec/u_rx_buf"
+    }
+}
+puts "INFO: 1 estagio em: $one_stage"
 
 # Clock Gating - disables when MIN_BITWIDTH == 0 (variant "nocg")
 if {$MIN_BITWIDTH > 0} {
@@ -128,7 +141,7 @@ if {$MIN_BITWIDTH > 0} {
             -minimum_bitwidth $MIN_BITWIDTH \
             -num_stages 1 \
             -positive_edge_logic "integrated:$cg_cell" \
-            -instances {u_mem u_tc}]
+            -instances $one_stage]
 
         if {$DFT} {
             lappend cg_mem_args \
