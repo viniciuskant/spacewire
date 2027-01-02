@@ -27,6 +27,5 @@ write_sdc -nosplit "${OUTPUTS_DIR}/sdc/mapped.sdc"
 source "${SCRIPTS_DIR}/compile.tcl"
 set_svf -off
 
-exit
-exit
-exit
+# batch runs exit; DC_INTERACTIVE=1 keeps the dc_shell prompt open
+if {![info exists ::env(DC_INTERACTIVE)]} { exit }

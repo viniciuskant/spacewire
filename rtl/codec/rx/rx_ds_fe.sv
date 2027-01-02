@@ -14,6 +14,7 @@ module rx_ds_fe (
 
 `ifdef SYNTHESIS
     wire ds_xor;
+    wire ds_dly;
     wire clk_mux;
 
     EO2JIX1 u_xor (
@@ -22,10 +23,18 @@ module rx_ds_fe (
         .Q (ds_xor)
     );
 
+    // delays the recovered clock so D settles at the capture flops before the
+    // edge it carries (condition 1 in ds_rx_fe.tcl): 0.31-0.34 ns at the fast
+    // corner, 0.75 ns at the slow one. Kept by ds_rx_fe::impl.
+    DLY1JIX1 u_dly (
+        .A (ds_xor),
+        .Q (ds_dly)
+    );
+
     // scan test: i_test_mode selects the tester clock. Kept by
     // ds_rx_fe::impl; its delay is part of the RX clock latency.
     MU2JIX1 u_clk_mux (
-        .IN0 (ds_xor),
+        .IN0 (ds_dly),
         .IN1 (i_test_clk),
         .S   (i_test_mode),
         .Q   (clk_mux)

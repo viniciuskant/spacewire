@@ -73,7 +73,10 @@ namespace eval spw_codec {
         # so |skew(D,S)| <= t_max - t_min. The clk_tx uncertainty narrows the window that
         # is checked to [t_min + 0.05, t_max - 0.20]. Values from the post-synthesis
         # clk -> pad arrivals (ideal clock): move them later by the clock tree latency after CTS.
-        set t_max 0.5   ;# latest clk -> pad arrival (setup side)
+        # t_max: the output flop alone takes 0.49 ns (slow corner), so the checked window is
+        # [0.15, 0.60] ns. The 0.7 ns skew bound stays below the 1.234 ns allowed for the
+        # partner's transmitter (partner_tx_skew in ds_rx_fe.tcl).
+        set t_max 0.8   ;# latest clk -> pad arrival (setup side)
         set t_min 0.1   ;# earliest clk -> pad arrival (hold side)
         set ds_out [get_ports [list $dout_port $sout_port]]
         set_output_delay -max [expr {$T_TX_CLK - $t_max}] -clock $tx_clk $ds_out

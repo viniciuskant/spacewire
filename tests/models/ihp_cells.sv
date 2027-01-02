@@ -10,6 +10,14 @@ module EO2JIX1 (
     assign Q = A ^ B;
 endmodule
 
+// delay cell (rx_ds_fe recovered clock delay); zero delay in simulation
+module DLY1JIX1 (
+    input  A,
+    output Q
+);
+    assign Q = A;
+endmodule
+
 // 2-input mux (rx_ds_fe test clock select): S = 0 picks IN0
 module MU2JIX1 (
     input  IN0,
